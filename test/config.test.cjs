@@ -59,7 +59,7 @@ test(".gitignore keeps secrets and tool folders out but tracks .env.example", ()
   assert.equal(new Set(entries).size, entries.length, ".gitignore has no duplicate entries");
 });
 
-test("Node version is pinned and package.json is otherwise unchanged", () => {
+test("Node version is pinned and package.json scripts are exactly the known set", () => {
   const pkg = JSON.parse(read("package.json"));
   assert.deepEqual(pkg.engines, { node: ">=22" });
   assert.equal(read(".nvmrc").trim(), "24");
@@ -69,6 +69,7 @@ test("Node version is pinned and package.json is otherwise unchanged", () => {
     local: "npm run build && node server.cjs",
     pretest: "npm run build",
     test: "node --test test/*.test.cjs",
+    smoke: "node scripts/smoke-live.cjs",
   });
   assert.deepEqual(pkg.devDependencies, { "@types/node": "^22.0.0", typescript: "^5.7.0" });
   assert.equal(pkg.dependencies, undefined);

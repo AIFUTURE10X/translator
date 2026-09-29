@@ -1,15 +1,14 @@
-const STREAM_MODEL = process.env.TRANSLATE_TTS_STREAM_MODEL || "gemini-3.8-flash-tts";
-
 /** Forward only PCM audio, never provider metadata or credentials, to the player. */
 export async function* streamSpeech(text: string, voice: string | undefined, signal: AbortSignal) {
   const key = process.env.GOOGLE_AI_API_KEY;
   if (!key) throw new Error("GOOGLE_AI_API_KEY not configured");
+  const modelBase = process.env.TRANSLATE_TTS_MODEL || "gemini-3.8-flash-tts";
+  const STREAM_MODEL = process.env.TRANSLATE_TTS_STREAM_MODEL || modelBase;
   if (!/^(models\/)?[a-zA-Z0-9.-]+$/.test(STREAM_MODEL) || STREAM_MODEL.includes("..")) {
     throw new Error("Invalid streaming speech model");
   }
   const model = STREAM_MODEL.replace(/^models\//, "");
   const voiceName = voice || process.env.TRANSLATE_TTS_VOICE || "Kore";
-  const prebuiltVoiceConfig = model.startsWith("gemini-3.8-") ? { voice: voiceName } : { voiceName };
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
     method: "POST",
     signal,
@@ -18,7 +17,7 @@ export async function* streamSpeech(text: string, voice: string | undefined, sig
       contents: [{ role: "user", parts: [{ text }] }],
       generationConfig: {
         responseModalities: ["AUDIO"],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig } },
+        speechConfig: { voiceConfig: { voice: voiceName } },
       },
     }),
   });

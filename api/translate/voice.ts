@@ -17,14 +17,14 @@ async function handler(req: VercelRequest, res: VercelResponse) {
   requireLanguage(targetLang, { allowAuto: false });
   requireVoice(voice);
   const { buffer, detected } = await readMedia(req as any, "voice");
-  const transcript = await transcribeAudio(buffer, `audio.${detected.extension}`, detected.mime);
+  const transcript = await transcribeAudio(buffer, `audio.${detected.extension}`, detected.mime, sourceLang);
   if (!transcript.trim()) throw new AppError("INVALID_INPUT");
   const result = await translateText(transcript, sourceLang, targetLang);
   let audioBase64: string | undefined;
-  if (tts && result.translatedText) {
+  if (tts && result.translatedText.length <= 500) {
     try { audioBase64 = await synthesizeMultilingual(result.translatedText, voice as string | undefined); } catch { /* Optional audio failure does not discard translation. */ }
   }
-  res.json({ ok: true, data: { originalText: transcript, translatedText: result.translatedText, phonetic: result.phonetic, detectedLang: result.detectedLang, audioBase64 } });
+  res.json({ ok: true, data: { originalText: transcript, translatedText: result.translatedText, phonetic: result.phonetic, detectedLang: result.detectedLang, ...(audioBase64 ? { audioBase64 } : {}) } });
 }
 
 export default withGuard(handler, { kind: "voice" });
