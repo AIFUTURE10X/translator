@@ -2,7 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { deferred, flush } = require("./helpers/translator-ui.cjs");
+const { withAccess } = require("./helpers/access.cjs");
 process.env.GOOGLE_AI_API_KEY = "fixture-only";
+process.env.ACCESS_COOKIE_SECRET = "test-cookie-secret-0123456789abcdef0123456789";
 const handler = require("../dist/api/translate/tts.js").default;
 
 function response() {
@@ -10,6 +12,7 @@ function response() {
     headers: {}, chunks: [], headersSent: false, writableEnded: false,
     status(code) { this.statusCode = code; return this; },
     setHeader(name, value) { this.headers[name] = value; },
+    getHeader(name) { const key = Object.keys(this.headers).find((k) => k.toLowerCase() === String(name).toLowerCase()); return key === undefined ? undefined : this.headers[key]; },
     write(chunk) { this.headersSent = true; this.chunks.push(String(chunk)); return true; },
     end(chunk) { if (chunk) this.write(chunk); this.writableEnded = true; },
     json(data) { this.jsonBody = data; this.end(); },
@@ -32,7 +35,7 @@ test("streams the first speech chunk before generation finishes", async (t) => {
     return new Response(JSON.stringify(packet));
   });
   const res = response();
-  const pending = handler({ method: "POST", body: { text: "ขอบคุณ", voice: "Puck", stream: true } }, res);
+  const pending = handler(withAccess({ method: "POST", body: { text: "ขอบคุณ", voice: "Puck", stream: true } }), res);
   await flush();
   if (upstream) {
     const bytes = event(packet);
@@ -63,17 +66,18 @@ test("a rejected provider request returns one error without retrying or leaking 
     return new Response("rate limited", { status: 429 });
   });
   const res = response();
-  await handler({ method: "POST", body: { text: "hello", stream: true } }, res);
+  await handler(withAccess({ method: "POST", body: { text: "hello", stream: true } }), res);
   assert.equal(calls, 1);
-  assert.equal(res.statusCode, 500);
-  assert.match(res.jsonBody.error, /429/);
-  assert.ok(!res.jsonBody.error.includes("fixture-only"));
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.jsonBody.error.code, "PROVIDER_BUSY");
+  assert.ok(!JSON.stringify(res.jsonBody).includes("429"));
+  assert.ok(!JSON.stringify(res.jsonBody).includes("fixture-only"));
 });
 
 test("an incomplete provider stream cannot emit a successful completion", async (t) => {
   t.mock.method(global, "fetch", async () => new Response(event(packet)));
   const res = response();
-  await handler({ method: "POST", body: { text: "hello", stream: true } }, res);
+  await handler(withAccess({ method: "POST", body: { text: "hello", stream: true } }), res);
   const events = res.chunks.map((chunk) => JSON.parse(chunk));
   assert.ok(events[0].audioBase64);
   assert.ok(events.at(-1).error);
@@ -88,7 +92,7 @@ test("client disconnection aborts the provider request", async (t) => {
     return new Response(new ReadableStream({ start(c) { upstream = c; } }));
   });
   const res = response();
-  const pending = handler({ method: "POST", body: { text: "hello", stream: true } }, res);
+  const pending = handler(withAccess({ method: "POST", body: { text: "hello", stream: true } }), res);
   await flush();
   upstream.enqueue(event(packet));
   await flush();

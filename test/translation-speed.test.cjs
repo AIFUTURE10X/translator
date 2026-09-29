@@ -1,9 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createUI, flush, deferred } = require("./helpers/translator-ui.cjs");
+const { withAccess } = require("./helpers/access.cjs");
+const { MemoryLimiter, setLimiterForTests } = require("../dist/lib/limiter.js");
 
 process.env.GOOGLE_AI_API_KEY = "local-fixture-only";
 process.env.OPENAI_API_KEY = "local-fixture-only";
+process.env.ACCESS_COOKIE_SECRET = "translation-speed-test-secret-0123456789";
+test.beforeEach(() => setLimiterForTests(new MemoryLimiter()));
+test.after(() => setLimiterForTests(null));
 const textHandler = require("../dist/api/translate/text.js").default;
 const ttsHandler = require("../dist/api/translate/tts.js").default;
 const languagesHandler = require("../dist/api/translate/languages.js").default;
@@ -43,8 +48,11 @@ async function setup(t, autoPlay = false) {
     }[route];
     assert.ok(handler, `Unexpected API request: ${route}`);
     let result;
-    await handler({ method: options.method || "GET", body, query: {} }, {
-      status() { return this; }, json(data) { result = data; },
+    await handler(withAccess({ method: options.method || "GET", body, query: {} }), {
+      headers: {}, headersSent: false, writableEnded: false,
+      setHeader(name, value) { this.headers[String(name).toLowerCase()] = value; },
+      getHeader(name) { return this.headers[String(name).toLowerCase()]; },
+      status(code) { this.statusCode = code; return this; }, json(data) { result = data; },
     });
     return { json: async () => result };
   } });
