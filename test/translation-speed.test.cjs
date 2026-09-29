@@ -48,13 +48,14 @@ async function setup(t, autoPlay = false) {
     }[route];
     assert.ok(handler, `Unexpected API request: ${route}`);
     let result;
+    let status = 200;
     await handler(withAccess({ method: options.method || "GET", body, query: {} }), {
       headers: {}, headersSent: false, writableEnded: false,
       setHeader(name, value) { this.headers[String(name).toLowerCase()] = value; },
       getHeader(name) { return this.headers[String(name).toLowerCase()]; },
-      status(code) { this.statusCode = code; return this; }, json(data) { result = data; },
+      status(code) { this.statusCode = code; status = code; return this; }, json(data) { result = data; },
     });
-    return { json: async () => result };
+    return new Response(JSON.stringify(result), { status, headers: { "content-type": "application/json; charset=utf-8" } });
   } });
   await flush();
   ui.get("sourceText").value = "thank you";
