@@ -141,7 +141,7 @@ test("voice changes discard late audio and use the selected voice", async (t) =>
   await flush();
   assert.equal(ui.played.length, 0);
   assert.equal(ui.get("playBtn").disabled, true, "Old request must not unlock the new request's button");
-  assert.equal(ui.speech[1].body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voice, "Puck");
+  assert.equal(ui.speech[1].body.generationConfig.speechConfig.voiceConfig.voice, "Puck");
   ui.speech[1].resolve();
   await flush();
   assert.equal(ui.played.length, 1);
@@ -186,7 +186,7 @@ test("changing voice with auto-play off does not request speech until Play", asy
   assert.equal(ui.speech.length, 0);
   const playing = ui.get("playBtn").dispatch("click");
   await flush();
-  assert.equal(ui.speech[0].body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voice, "Puck");
+  assert.equal(ui.speech[0].body.generationConfig.speechConfig.voiceConfig.voice, "Puck");
   ui.speech[0].resolve();
   await playing;
   assert.equal(ui.played.length, 1);
