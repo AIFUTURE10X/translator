@@ -448,6 +448,21 @@
     };
   }
 
+  function stripCardAudio(card) {
+    if (!card || typeof card !== "object") return card;
+    return Object.fromEntries(Object.entries(card).filter(([key]) => !/audio/i.test(key)));
+  }
+
+  function buildDeckExport(cards, now) {
+    return JSON.stringify({
+      format: "translator-deck-export",
+      version: 1,
+      exportedAt: new Date(now === undefined ? Date.now() : now).toISOString(),
+      storageKey: "thai_learning_cards_v1",
+      cards: (Array.isArray(cards) ? cards : []).map(stripCardAudio),
+    });
+  }
+
   return {
     DAY_MS,
     FORGOT_DELAY_MS,
@@ -468,5 +483,7 @@
     getAvailableCategories,
     filterCardsByCategory,
     getStats,
+    stripCardAudio,
+    buildDeckExport,
   };
 });
