@@ -21,12 +21,12 @@ async function handler(req: VercelRequest, res: VercelResponse) {
   const { buffer, detected } = await readMedia(req as any, "image");
   const extractedText = mode === "describe" ? await describeImage(buffer, detected.mime) : await extractTextFromImage(buffer, detected.mime);
   if (!extractedText.trim()) throw new AppError("INVALID_INPUT");
-  const result = await translateText(extractedText, sourceLang, targetLang);
+  const result = await translateText(extractedText, mode === "describe" ? "en" : sourceLang, targetLang);
   let audioBase64: string | undefined;
-  if (tts && result.translatedText) {
+  if (tts && result.translatedText.length <= 500) {
     try { audioBase64 = await synthesizeMultilingual(result.translatedText, voice as string | undefined); } catch { /* Optional audio failure does not discard translation. */ }
   }
-  res.json({ ok: true, data: { originalText: extractedText, translatedText: result.translatedText, phonetic: result.phonetic, detectedLang: result.detectedLang, audioBase64 } });
+  res.json({ ok: true, data: { originalText: extractedText, translatedText: result.translatedText, phonetic: result.phonetic, detectedLang: result.detectedLang, ...(audioBase64 ? { audioBase64 } : {}) } });
 }
 
 export default withGuard(handler, { kind: "image" });
