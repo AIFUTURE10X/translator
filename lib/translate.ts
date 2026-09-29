@@ -1,3 +1,5 @@
+import { AppError } from "./errors";
+
 const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
 const GOOGLE_AI_API_KEY = process.env.GOOGLE_AI_API_KEY || "";
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
@@ -97,19 +99,20 @@ async function generateGeminiContent(
   }
 ): Promise<GeminiGenerateResponse> {
   if (model.includes("..") || model.includes("?") || model.includes("&")) {
-    throw new Error("Invalid Gemini model name");
+    throw new AppError("PROVIDER_BUSY");
   }
 
   const modelPath = model.startsWith("models/") || model.startsWith("tunedModels/")
     ? model
     : `models/${model}`;
-  const url = `https://generativelanguage.googleapis.com/v1beta/${modelPath}:generateContent?key=${encodeURIComponent(GOOGLE_AI_API_KEY)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/${modelPath}:generateContent`;
 
-  const response = await fetch(url, {
+  let response: Response;
+  try { response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": GOOGLE_AI_API_KEY },
     body: JSON.stringify(body),
-  });
+  }); } catch { throw new AppError("PROVIDER_BUSY"); }
 
   const responseText = await response.text();
   let data: GeminiGenerateResponse = {};
@@ -117,12 +120,12 @@ async function generateGeminiContent(
     try {
       data = JSON.parse(responseText) as GeminiGenerateResponse;
     } catch {
-      throw new Error(`Gemini returned invalid JSON (${response.status})`);
+      throw new AppError("PROVIDER_BUSY");
     }
   }
 
   if (!response.ok) {
-    throw new Error(`Gemini request failed (${response.status}): ${data.error?.message || response.statusText}`);
+    throw new AppError("PROVIDER_BUSY");
   }
 
   return data;
@@ -134,7 +137,7 @@ export async function translateText(
   sourceLang: string,
   targetLang: string
 ): Promise<TranslateResult> {
-  if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY not configured");
+  if (!OPENAI_API_KEY) throw new AppError("PROVIDER_BUSY");
 
   const targetName = SUPPORTED_LANGUAGES.find((l) => l.code === targetLang)?.name || targetLang;
   const isAuto = sourceLang === "auto";
@@ -173,7 +176,8 @@ export async function translateText(
     required.push("phonetic");
   }
 
-  const response = await fetch("https://api.openai.com/v1/responses", {
+  let response: Response;
+  try { response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: {
       Authorization: "Bearer " + OPENAI_API_KEY,
@@ -199,7 +203,7 @@ export async function translateText(
         },
       },
     }),
-  });
+  }); } catch { throw new AppError("PROVIDER_BUSY"); }
 
   const responseText = await response.text();
   let data: OpenAIResponse = {};
@@ -207,35 +211,35 @@ export async function translateText(
     try {
       data = JSON.parse(responseText) as OpenAIResponse;
     } catch {
-      throw new Error("OpenAI returned invalid JSON (" + response.status + ")");
+      throw new AppError("PROVIDER_BUSY");
     }
   }
   if (!response.ok) {
-    throw new Error("OpenAI translation failed (" + response.status + "): " + (data.error?.message || response.statusText));
+    throw new AppError("PROVIDER_BUSY");
   }
   if (data.status === "incomplete") {
     const reason = data.incomplete_details?.reason;
-    throw new Error("OpenAI translation response incomplete" + (reason ? " (" + reason + ")" : ""));
+    throw new AppError("PROVIDER_BUSY");
   }
 
   const refusal = (data.output || [])
     .flatMap((item) => item.content || [])
     .find((part) => part.type === "refusal")?.refusal;
-  if (refusal) throw new Error("OpenAI declined the translation request");
+  if (refusal) throw new AppError("CONTENT_BLOCKED");
 
   const raw = getOpenAIOutputText(data);
-  if (!raw) throw new Error("OpenAI returned no translation");
+  if (!raw) throw new AppError("PROVIDER_BUSY");
 
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (typeof parsed.translatedText !== "string") {
-      throw new Error("Translation output did not include translatedText");
+      throw new AppError("PROVIDER_BUSY");
     }
     if (isAuto && typeof parsed.detectedLang !== "string") {
-      throw new Error("Translation output did not include detectedLang");
+      throw new AppError("PROVIDER_BUSY");
     }
     if (wantPhonetic && typeof parsed.phonetic !== "string") {
-      throw new Error("Translation output did not include phonetic text");
+      throw new AppError("PROVIDER_BUSY");
     }
     return {
       translatedText: parsed.translatedText,
@@ -243,10 +247,7 @@ export async function translateText(
       phonetic: typeof parsed.phonetic === "string" ? parsed.phonetic : undefined,
     };
   } catch (error) {
-    if (error instanceof SyntaxError) {
-      throw new Error("OpenAI returned invalid structured translation output");
-    }
-    throw error;
+    throw new AppError("PROVIDER_BUSY");
   }
 }
 
@@ -272,7 +273,7 @@ function pcmToWav(pcmBuffer: Buffer, sampleRate = 24000, channels = 1, bitDepth 
 
 /** Synthesize multilingual TTS using Gemini 3.8 Flash TTS. Returns base64 WAV. */
 export async function synthesizeMultilingual(text: string, voice?: string): Promise<string> {
-  if (!GOOGLE_AI_API_KEY) throw new Error("GOOGLE_AI_API_KEY not configured");
+  if (!GOOGLE_AI_API_KEY) throw new AppError("PROVIDER_BUSY");
 
   const voiceName = voice || TTS_VOICE;
   const usesGemini38Schema = TTS_MODEL.startsWith("gemini-3.8-");
@@ -291,29 +292,29 @@ export async function synthesizeMultilingual(text: string, voice?: string): Prom
   });
 
   const parts = response.candidates?.[0]?.content?.parts;
-  if (!parts) throw new Error("No response from Gemini TTS");
+  if (!parts) throw new AppError("PROVIDER_BUSY");
 
   const audioPart = parts.find((p: any) => p.inlineData?.mimeType?.startsWith("audio/"));
-  if (!audioPart?.inlineData?.data) throw new Error("Gemini TTS did not return audio");
+  if (!audioPart?.inlineData?.data) throw new AppError("PROVIDER_BUSY");
 
   const audioBuffer = Buffer.from(audioPart.inlineData.data, "base64");
   const mimeType = String(audioPart.inlineData.mimeType).toLowerCase();
   if (/^audio\/(wav|x-wav)(;|$)/.test(mimeType)) return audioBuffer.toString("base64");
-  if (!/^audio\/(l16|pcm)(;|$)/.test(mimeType)) throw new Error("Gemini TTS returned an unsupported audio format");
+  if (!/^audio\/(l16|pcm)(;|$)/.test(mimeType)) throw new AppError("PROVIDER_BUSY");
 
   // Older Gemini TTS models return raw PCM; wrap it in WAV for the browser.
   return pcmToWav(audioBuffer).toString("base64");
 }
 
 /** Transcribe audio using Groq Whisper. Accepts WebM directly (no ffmpeg). */
-export async function transcribeAudio(audioBuffer: Buffer, filename = "audio.webm"): Promise<string> {
-  if (!GROQ_API_KEY) throw new Error("GROQ_API_KEY not configured");
+export async function transcribeAudio(audioBuffer: Buffer, filename = "audio.webm", mimeType = "audio/webm"): Promise<string> {
+  if (!GROQ_API_KEY) throw new AppError("PROVIDER_BUSY");
 
   const boundary = `----FormBoundary${Date.now()}`;
   const parts: Buffer[] = [];
 
   parts.push(Buffer.from(
-    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: audio/webm\r\n\r\n`
+    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${mimeType}\r\n\r\n`
   ));
   parts.push(audioBuffer);
   parts.push(Buffer.from("\r\n"));
@@ -324,18 +325,19 @@ export async function transcribeAudio(audioBuffer: Buffer, filename = "audio.web
 
   const body = Buffer.concat(parts);
 
-  const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+  let response: Response;
+  try { response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${GROQ_API_KEY}`,
       "Content-Type": `multipart/form-data; boundary=${boundary}`,
     },
     body,
-  });
+  }); } catch { throw new AppError("PROVIDER_BUSY"); }
 
   if (!response.ok) {
     const errText = await response.text();
-    throw new Error(`Transcription failed (${response.status}): ${errText}`);
+    throw new AppError("PROVIDER_BUSY");
   }
 
   const data = (await response.json()) as { text?: string };
@@ -344,7 +346,7 @@ export async function transcribeAudio(audioBuffer: Buffer, filename = "audio.web
 
 /** Extract text from image using Gemini Vision (OCR) */
 export async function extractTextFromImage(imageBuffer: Buffer, mimeType: string): Promise<string> {
-  if (!GOOGLE_AI_API_KEY) throw new Error("GOOGLE_AI_API_KEY not configured");
+  if (!GOOGLE_AI_API_KEY) throw new AppError("PROVIDER_BUSY");
 
   const response = await generateGeminiContent(VISION_MODEL, {
     contents: [{
@@ -357,13 +359,13 @@ export async function extractTextFromImage(imageBuffer: Buffer, mimeType: string
   });
 
   const text = response.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-  if (!text) throw new Error("No text found in image");
+  if (!text) throw new AppError("PROVIDER_BUSY");
   return text;
 }
 
 /** Describe/identify what's in an image using Gemini Vision */
 export async function describeImage(imageBuffer: Buffer, mimeType: string): Promise<string> {
-  if (!GOOGLE_AI_API_KEY) throw new Error("GOOGLE_AI_API_KEY not configured");
+  if (!GOOGLE_AI_API_KEY) throw new AppError("PROVIDER_BUSY");
 
   const response = await generateGeminiContent(VISION_MODEL, {
     contents: [{
@@ -376,6 +378,6 @@ export async function describeImage(imageBuffer: Buffer, mimeType: string): Prom
   });
 
   const text = response.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-  if (!text) throw new Error("Could not describe image");
+  if (!text) throw new AppError("PROVIDER_BUSY");
   return text;
 }

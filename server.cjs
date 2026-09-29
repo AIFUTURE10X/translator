@@ -9,6 +9,7 @@ const port = Number(process.env.PORT || 8787);
 
 const handlers = {
   "/api/health": () => require("./dist/api/health.js").default,
+  "/api/unlock": () => require("./dist/api/unlock.js").default,
   "/api/translate/languages": () => require("./dist/api/translate/languages.js").default,
   "/api/translate/text": () => require("./dist/api/translate/text.js").default,
   "/api/translate/tts": () => require("./dist/api/translate/tts.js").default,
@@ -25,20 +26,10 @@ const contentTypes = {
 };
 
 const server = http.createServer(async (req, res) => {
-  setCors(res);
-
-  if (req.method === "OPTIONS") {
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  const url = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1"}`);
-  if (handlers[url.pathname]) {
-    await handleApi(req, res, url);
-    return;
-  }
-
+  let url;
+  try { url = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1"}`); }
+  catch { res.writeHead(400); res.end("bad request"); return; }
+  if (handlers[url.pathname]) { await handleApi(req, res, url); return; }
   serveStatic(url, res);
 });
 
@@ -64,12 +55,6 @@ function loadEnv(filePath) {
   }
 }
 
-function setCors(res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-}
-
 async function handleApi(req, res, url) {
   try {
     req.query = Object.fromEntries(url.searchParams.entries());
@@ -88,9 +73,10 @@ async function handleApi(req, res, url) {
     await handler(req, res);
   } catch (err) {
     if (!res.headersSent) {
-      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      const tooLarge = err && err.statusCode === 413;
+      res.writeHead(tooLarge ? 413 : 400, { "Content-Type": "application/json; charset=utf-8" });
     }
-    res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+    res.end(JSON.stringify({ ok: false, error: { code: err && err.statusCode === 413 ? "INPUT_TOO_LARGE" : "INVALID_INPUT", message: "Please check your input and try again." } }));
   }
 }
 
@@ -98,7 +84,13 @@ async function readBody(req) {
   if (req.method === "GET" || req.method === "HEAD") return undefined;
 
   const chunks = [];
-  for await (const chunk of req) chunks.push(Buffer.from(chunk));
+  let size = 0;
+  for await (const chunk of req) {
+    const part = Buffer.from(chunk);
+    size += part.length;
+    if (size > 5 * 1024 * 1024) { const error = new Error("Body too large"); error.statusCode = 413; throw error; }
+    chunks.push(part);
+  }
   const buffer = Buffer.concat(chunks);
   const contentType = req.headers["content-type"] || "";
 
@@ -111,11 +103,13 @@ async function readBody(req) {
 }
 
 function serveStatic(url, res) {
-  let pathname = decodeURIComponent(url.pathname);
+  let pathname;
+  try { pathname = decodeURIComponent(url.pathname); }
+  catch { res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }); res.end("bad request"); return; }
   if (pathname === "/") pathname = "/index.html";
 
   const filePath = path.normalize(path.join(publicDir, pathname));
-  if (!filePath.startsWith(publicDir)) {
+  if (!filePath.startsWith(publicDir + path.sep)) {
     res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("forbidden");
     return;
@@ -135,3 +129,5 @@ function serveStatic(url, res) {
     res.end(data);
   });
 }
+
+module.exports.handlers = handlers;
