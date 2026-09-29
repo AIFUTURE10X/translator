@@ -1,9 +1,8 @@
 node_modules/
 dist/
 .vercel/
-.env
-.env.local
+.codex/
+.claude/
 *.log
-
-.vercel
 .env*
+!.env.example
