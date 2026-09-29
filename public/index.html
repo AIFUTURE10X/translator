@@ -89,6 +89,18 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   font-size:15px;line-height:1.5;min-height:40px;white-space:pre-wrap;word-break:break-word;
 }
 .output-text.empty{color:#555;font-style:italic}
+.output-text.error{color:#ff8b83}
+/* Author CSS such as .btn{display:flex} beats the UA rule for [hidden]; keep hidden elements hidden. */
+[hidden]{display:none!important}
+#unlockPanel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--accent);border-radius:var(--radius);background:rgba(255,107,0,.08)}
+#unlockPanel label{width:100%;font-size:13px;color:var(--muted)}
+#unlockCode{flex:1;min-width:140px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:15px}
+#unlockMsg{width:100%;font-size:13px;color:#ff8b83;min-height:1em}
+#retryBtn{margin-top:10px;align-self:flex-start}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:#2a2a2a;color:var(--text);border:1px solid #444;border-radius:var(--radius);padding:10px 14px;font-size:14px;z-index:50}
+#changeBanner{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;align-items:center;border-color:var(--accent)}
+#changeBanner span{width:100%;font-size:14px;line-height:1.5}
+.learn-actions{display:flex;justify-content:flex-end}
 .phonetic{font-size:14px;color:var(--accent);font-style:italic;line-height:1.5;white-space:pre-wrap;word-break:break-word}
 
 /* Controls row */
@@ -230,6 +242,13 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
       <button class="btn primary" id="translateBtn">Translate &#8594;</button>
       <button class="btn small" id="clearBtn">&#10005; Clear</button>
     </div>
+    <div id="unlockPanel" hidden>
+      <label for="unlockCode">Access code</label>
+      <input id="unlockCode" type="password" autocomplete="current-password">
+      <button class="btn small" id="unlockBtn" type="button">Unlock</button>
+      <div id="unlockMsg" role="status"></div>
+    </div>
+    <button class="btn small" id="retryBtn" type="button" hidden>Retry</button>
   </div>
 
   <div class="panel">
@@ -264,6 +283,12 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   </section>
 
   <section class="view" id="learnView">
+    <div class="panel" id="changeBanner" hidden>
+      <span>Translation now needs an access code while we build the new app. Your phrases are safe on this device — <strong>Export my deck</strong> works without a code.</span>
+      <button class="btn small" id="changeBannerExportBtn" type="button">Export my deck</button>
+      <button class="btn small" id="changeBannerDismissBtn" type="button" aria-label="Dismiss">Dismiss</button>
+    </div>
+    <div class="learn-actions"><button class="btn small" id="exportDeckBtn" type="button">Export my deck (JSON)</button></div>
     <div class="panel">
       <div class="stats-grid">
         <div class="stat"><strong id="statTotal">0</strong><span>Total</span></div>
@@ -322,10 +347,11 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   </section>
 </div>
 
-<input type="file" id="fileInput" accept="image/*" capture="environment" style="display:none">
-<input type="file" id="identifyFileInput" accept="image/*" capture="environment" style="display:none">
+<input type="file" id="fileInput" accept="image/*" style="display:none">
+<input type="file" id="identifyFileInput" accept="image/*" style="display:none">
 
 <div class="loading" id="loading"><div class="spinner"></div><button class="btn danger" id="stopBtn">Stop</button></div>
+<div id="toast" hidden role="status"></div>
 
 <script src="learning.js"></script>
 <script src="streaming-audio.js"></script>
@@ -336,6 +362,23 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   const API_BASE = IS_FILE_MODE ? "http://127.0.0.1:8787" : location.origin;
   const Learning = window.ThaiLearning;
   const LEARNING_STORAGE_KEY = "thai_learning_cards_v1";
+  const safeStorage = {
+    getItem(key) { try { return localStorage.getItem(key); } catch { return null; } },
+    setItem(key, value) { try { localStorage.setItem(key, value); return true; } catch { return false; } },
+    removeItem(key) { try { localStorage.removeItem(key); return true; } catch { return false; } },
+  };
+  const FRIENDLY_ERRORS = {
+    UNAUTHENTICATED: "Please enter the access code to continue.",
+    RATE_LIMITED: "Too many requests. Please wait a moment and try again.",
+    INPUT_TOO_LARGE: "That's too large. Please use a shorter text or a smaller photo.",
+    UNSUPPORTED_MEDIA: "That file type isn't supported.",
+    UNSUPPORTED_LANGUAGE: "Please choose a supported language.",
+    INVALID_INPUT: "Please check your input and try again.",
+    CONTENT_BLOCKED: "This content can't be translated. Please try something else.",
+    PROVIDER_BUSY: "The translation service is busy. Please try again.",
+    SERVICE_PAUSED: "Translation is paused for now. Please try again later.",
+    INTERNAL: "Something went wrong. Please try again.",
+  };
   const FALLBACK_LANGUAGES = [
     { code: "auto", name: "Auto-detect" },
     { code: "en", name: "English" },
@@ -358,9 +401,11 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   ];
 
   let mediaRecorder = null;
+  let recordingStream = null;
+  let recordingTimer = null;
   let audioChunks = [];
   let isRecording = false;
-  let autoPlay = localStorage.getItem("translator_autoplay") === "true";
+  let autoPlay = safeStorage.getItem("translator_autoplay") === "true";
   let lastAudioBase64 = null;
   let translationAudioRequest = null;
   let speechContext = null;
@@ -369,10 +414,15 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   let currentAbort = null;
   let currentAudio = null;
   let currentSpeech = null;
+  let toastElement = null;
+  let pendingToast = "";
   let learningCards = loadLearningCards();
   let currentReviewCard = null;
   let lastTranslationData = null;
   let selectedCategory = "All";
+  let pendingUnlock = null;
+  let lastRetry = null;
+  const learningAudioCache = new Map(); // `${cardId}|${voice}` → WAV base64, this session only (never persisted)
 
   // -- Auto-play toggle --
   const autoPlayToggle = $("#autoPlayToggle");
@@ -384,7 +434,7 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   function toggleAutoPlay() {
     autoPlay = !autoPlay;
     syncAutoPlayToggle();
-    localStorage.setItem("translator_autoplay", String(autoPlay));
+    safeStorage.setItem("translator_autoplay", String(autoPlay));
     if (!autoPlay && translationAudioRequest?.automatic) stopPlayback();
   }
   syncAutoPlayToggle();
@@ -411,7 +461,7 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
         renderLanguages(FALLBACK_LANGUAGES);
         return;
       }
-      const res = await apiFetch("/api/translate/languages");
+      const res = await apiFetch("/api/translate/languages", { trackAbort: false });
       renderLanguages(res.data.languages);
     } catch (err) {
       console.error("Failed to load languages:", err);
@@ -480,6 +530,60 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   const learnStopAudioBtn = $("#learnStopAudioBtn");
   const categoryDropdown = $("#categoryDropdown");
   const categoryCurrent = $("#categoryCurrent");
+  const unlockPanel = $("#unlockPanel");
+  const unlockCode = $("#unlockCode");
+  const unlockMsg = $("#unlockMsg");
+  const retryBtn = $("#retryBtn");
+  toastElement = $("#toast");
+  if (pendingToast) showToast(pendingToast);
+  const changeBanner = $("#changeBanner");
+
+  changeBanner.hidden = safeStorage.getItem("translator_change_banner_dismissed") === "true";
+  $("#changeBannerDismissBtn").addEventListener("click", () => {
+    changeBanner.hidden = true;
+    safeStorage.setItem("translator_change_banner_dismissed", "true");
+  });
+  $("#exportDeckBtn").addEventListener("click", exportDeck);
+  $("#changeBannerExportBtn").addEventListener("click", exportDeck);
+  retryBtn.addEventListener("click", () => { if (lastRetry) void lastRetry(); });
+  $("#unlockBtn").addEventListener("click", submitUnlock);
+
+  function showToast(message) {
+    if (!toastElement) { pendingToast = message; return; }
+    toastElement.textContent = message;
+    toastElement.hidden = false;
+  }
+
+  function exportDeck() {
+    const now = new Date();
+    const blob = new Blob([Learning.buildDeckExport(learningCards, now)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `learning-cards-${now.toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // some browsers cancel a download whose URL is revoked immediately
+  }
+
+  async function submitUnlock() {
+    unlockMsg.textContent = "";
+    try {
+      const res = await fetch(API_BASE + "/api/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: unlockCode.value }),
+      });
+      const body = await parseApiResponse(res);
+      if (!res.ok || !body.ok) throw new Error("unlock failed");
+      const shouldRetry = pendingUnlock;
+      pendingUnlock = null;
+      unlockPanel.hidden = true;
+      unlockCode.value = "";
+      if (shouldRetry && lastRetry) await lastRetry();
+    } catch {
+      unlockMsg.textContent = "That code didn't work.";
+    }
+  }
 
   initTabs();
   renderLearning();
@@ -487,6 +591,11 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   translateBtn.addEventListener("click", async () => {
     const text = sourceText.value.trim();
     if (!text) return;
+    lastRetry = () => runTextTranslation(text);
+    await runTextTranslation(text);
+  });
+
+  async function runTextTranslation(text) {
     showLoading(true);
     try {
       const res = await apiFetch("/api/translate/text", {
@@ -505,7 +614,7 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
     } finally {
       showLoading(false);
     }
-  });
+  }
 
   // -- Microphone --
   const micBtn = $("#micBtn");
@@ -515,29 +624,58 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
       stopRecording();
       return;
     }
+    if (window.isSecureContext === false || !navigator.mediaDevices) {
+      showError("Voice needs a secure (https) connection.");
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      showError("Voice recording isn't supported in this browser.");
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordingStream = stream;
       audioChunks = [];
-      mediaRecorder = new MediaRecorder(stream, { mimeType: "audio/webm;codecs=opus" });
+      const supportedTypes = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
+      const supportedType = typeof MediaRecorder.isTypeSupported === "function"
+        ? supportedTypes.find((type) => MediaRecorder.isTypeSupported(type))
+        : null;
+      mediaRecorder = supportedType ? new MediaRecorder(stream, { mimeType: supportedType }) : new MediaRecorder(stream);
       mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
       mediaRecorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
+        clearTimeout(recordingTimer);
+        stopRecordingTracks();
+        isRecording = false;
+        micBtn.textContent = "\uD83C\uDFA4 Record";
+        micBtn.classList.remove("recording");
         if (audioChunks.length === 0) return;
-        const blob = new Blob(audioChunks, { type: "audio/webm" });
+        const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || (audioChunks[0] && audioChunks[0].type) || "application/octet-stream" });
         await sendVoice(blob);
       };
       mediaRecorder.start();
       isRecording = true;
       micBtn.textContent = "\u23F9 Stop";
       micBtn.classList.add("recording");
+      recordingTimer = setTimeout(stopRecording, 60000);
     } catch (err) {
-      alert("Microphone access denied. Please allow microphone access.");
+      stopRecordingTracks();
+      showError(err && err.name === "NotAllowedError" ? "Microphone permission was denied."
+        : err && err.name === "NotFoundError" ? "No microphone was found."
+          : "Voice recording isn't supported in this browser.");
     }
   });
 
+  function stopRecordingTracks() {
+    if (recordingStream) recordingStream.getTracks().forEach((track) => track.stop());
+    recordingStream = null;
+  }
+
   function stopRecording() {
+    clearTimeout(recordingTimer);
     if (mediaRecorder && mediaRecorder.state !== "inactive") {
       mediaRecorder.stop();
+    } else {
+      stopRecordingTracks();
     }
     isRecording = false;
     micBtn.textContent = "\uD83C\uDFA4 Record";
@@ -547,26 +685,56 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   async function sendVoice(blob) {
     showLoading(true);
     try {
-      const qs = new URLSearchParams({
-        sourceLang: sourceLangEl.value,
-        targetLang: targetLangEl.value,
-        tts: "true",
-        voice: voiceSelect.value,
-      });
-      const res = await apiFetch(`/api/translate/voice?${qs}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: blob,
-      });
-      if (res.data.originalText) {
-        sourceText.value = res.data.originalText;
-      }
+      lastRetry = () => sendVoice(blob);
+      const res = await sendTranslationFile("/api/translate/voice", blob, "voice");
       showResult(res.data);
     } catch (err) {
       handleRequestError(err);
     } finally {
       showLoading(false);
     }
+  }
+
+  function fitWithin(width, height, maxEdge) {
+    const scale = Math.min(1, maxEdge / Math.max(width, height));
+    return { width: Math.round(width * scale), height: Math.round(height * scale) };
+  }
+
+  async function downscaleImage(file, options) {
+    const maxEdge = options && options.maxEdge || 1600;
+    const quality = options && options.quality || 0.8;
+    if (typeof createImageBitmap !== "function") {
+      if (file.size > 4 * 1024 * 1024) throw Object.assign(new Error(FRIENDLY_ERRORS.INPUT_TOO_LARGE), { code: "INPUT_TOO_LARGE" });
+      return file;
+    }
+    let bitmap;
+    try { bitmap = await createImageBitmap(file); }
+    catch (err) {
+      if (file.size > 4 * 1024 * 1024) throw Object.assign(new Error(FRIENDLY_ERRORS.INPUT_TOO_LARGE), { code: "INPUT_TOO_LARGE" });
+      return file;
+    }
+    try {
+      const size = fitWithin(bitmap.width, bitmap.height, maxEdge);
+      const canvas = document.createElement("canvas");
+      canvas.width = size.width;
+      canvas.height = size.height;
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, size.width, size.height);
+      return await new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error(FRIENDLY_ERRORS.INTERNAL)), "image/jpeg", quality));
+    } finally { if (bitmap.close) bitmap.close(); }
+  }
+
+  async function sendTranslationFile(path, file, kind, describe) {
+    const qs = new URLSearchParams({ sourceLang: sourceLangEl.value, targetLang: targetLangEl.value, tts: "false", voice: voiceSelect.value });
+    if (describe) qs.set("mode", "describe");
+    let body = file;
+    let mime = file.type || "application/octet-stream";
+    if (kind === "image") {
+      body = await downscaleImage(file, { maxEdge: 1600, quality: 0.8 });
+      mime = body.type || mime;
+    }
+    const res = await apiFetch(`${path}?${qs}`, { method: "POST", headers: { "Content-Type": mime }, body });
+    if (res.data.originalText) sourceText.value = res.data.originalText;
+    return res;
   }
 
   // -- Photo --
@@ -580,22 +748,8 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
     fileInput.value = "";
     showLoading(true);
     try {
-      const buf = await file.arrayBuffer();
-      const qs = new URLSearchParams({
-        sourceLang: sourceLangEl.value,
-        targetLang: targetLangEl.value,
-        tts: "true",
-        voice: voiceSelect.value,
-      });
-      const mime = file.type || "image/jpeg";
-      const res = await apiFetch(`/api/translate/image?${qs}`, {
-        method: "POST",
-        headers: { "Content-Type": mime },
-        body: buf,
-      });
-      if (res.data.originalText) {
-        sourceText.value = res.data.originalText;
-      }
+      lastRetry = () => uploadImage(file, false);
+      const res = await sendTranslationFile("/api/translate/image", file, "image", false);
       showResult(res.data);
     } catch (err) {
       handleRequestError(err);
@@ -603,6 +757,16 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
       showLoading(false);
     }
   });
+
+  async function uploadImage(file, describe) {
+    showLoading(true);
+    try {
+      lastRetry = () => uploadImage(file, describe);
+      const res = await sendTranslationFile("/api/translate/image", file, "image", describe);
+      showResult(res.data);
+    } catch (err) { handleRequestError(err); }
+    finally { showLoading(false); }
+  }
 
   // -- What is this? (image describe + translate) --
   const identifyBtn = $("#identifyBtn");
@@ -615,23 +779,8 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
     identifyFileInput.value = "";
     showLoading(true);
     try {
-      const buf = await file.arrayBuffer();
-      const qs = new URLSearchParams({
-        sourceLang: sourceLangEl.value,
-        targetLang: targetLangEl.value,
-        tts: "true",
-        voice: voiceSelect.value,
-        mode: "describe",
-      });
-      const mime = file.type || "image/jpeg";
-      const res = await apiFetch(`/api/translate/image?${qs}`, {
-        method: "POST",
-        headers: { "Content-Type": mime },
-        body: buf,
-      });
-      if (res.data.originalText) {
-        sourceText.value = res.data.originalText;
-      }
+      lastRetry = () => uploadImage(file, true);
+      const res = await sendTranslationFile("/api/translate/image", file, "image", true);
       showResult(res.data);
     } catch (err) {
       handleRequestError(err);
@@ -671,6 +820,8 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
 
   function showResult(data) {
     stopPlayback();
+    retryBtn.hidden = true;
+    outputText.classList.remove("error");
     outputText.textContent = data.translatedText || "";
     outputText.classList.toggle("empty", !data.translatedText);
 
@@ -706,8 +857,10 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
 
   function showError(msg) {
     stopPlayback();
-    outputText.textContent = "Error: " + msg;
+    outputText.textContent = msg;
     outputText.classList.remove("empty");
+    outputText.classList.add("error");
+    retryBtn.hidden = !lastRetry;
     phoneticText.style.display = "none";
     lastAudioBase64 = null;
     playBtn.disabled = true;
@@ -721,8 +874,14 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   }
 
   function handleRequestError(err) {
-    if (err && (err.name === "AbortError" || String(err.message || err).toLowerCase().includes("aborted"))) return;
-    showError(err && err.message ? err.message : String(err));
+    if (err && err.code === "TIMEOUT") { showError(FRIENDLY_ERRORS.PROVIDER_BUSY); return; }
+    if (err && err.name === "AbortError") return;
+    if (err && err.code === "UNLOCK_PENDING") return;
+    if (err && err.code === "FILE_MODE") {
+      showError("This app now needs the web address; open it from the link.");
+      return;
+    }
+    showError(err && err.code && FRIENDLY_ERRORS[err.code] ? FRIENDLY_ERRORS[err.code] : FRIENDLY_ERRORS.INTERNAL);
   }
 
   function initTabs() {
@@ -741,15 +900,22 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
 
   function loadLearningCards() {
     try {
-      const parsed = JSON.parse(localStorage.getItem(LEARNING_STORAGE_KEY) || "[]");
-      return Array.isArray(parsed) ? parsed.filter((card) => card && card.id && card.thaiText && card.meaningText) : [];
+      const parsed = JSON.parse(safeStorage.getItem(LEARNING_STORAGE_KEY) || "[]");
+      const cards = Array.isArray(parsed) ? parsed.filter((card) => card && card.id && card.thaiText && card.meaningText) : [];
+      const stripped = cards.map((card) => Learning.stripCardAudio(card));
+      if (cards.some((card, index) => Object.keys(card).length !== Object.keys(stripped[index]).length)) {
+        if (!safeStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify(stripped))) showToast("Couldn't save on this device. Use Export to back up.");
+      }
+      return stripped;
     } catch {
       return [];
     }
   }
 
   function saveLearningCards() {
-    localStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify(learningCards));
+    if (!safeStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify(learningCards.map((card) => Learning.stripCardAudio(card))))) {
+      showToast("Couldn't save on this device. Use Export to back up.");
+    }
   }
 
   function setSaveStatus(message) {
@@ -772,8 +938,8 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
       return;
     }
 
-    const result = Learning.upsertCard(learningCards, candidate);
-    learningCards = result.cards;
+    const result = Learning.upsertCard(learningCards, Learning.stripCardAudio(candidate));
+    learningCards = result.cards.map((card) => Learning.stripCardAudio(card));
     saveLearningCards();
     renderLearning();
     if (favorite) {
@@ -984,7 +1150,8 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   function resetLearning() {
     if (learningCards.length && !confirm("Reset all saved learning cards and progress?")) return;
     learningCards = Learning.resetCards(learningCards);
-    localStorage.removeItem(LEARNING_STORAGE_KEY);
+    safeStorage.removeItem(LEARNING_STORAGE_KEY);
+    learningAudioCache.clear();
     currentReviewCard = null;
     selectedCategory = "All";
     renderLearning();
@@ -994,8 +1161,10 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
     let card = learningCards.find((item) => item.id === cardId);
     if (!card) return;
 
-    if (card.audioBase64) {
-      playAudio(card.audioBase64);
+    const cacheKey = `${card.id}|${voiceSelect.value}`;
+    const cachedAudio = card.audioBase64 || learningAudioCache.get(cacheKey);
+    if (cachedAudio) {
+      playAudio(cachedAudio);
       return;
     }
 
@@ -1009,16 +1178,12 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
     try {
       const speech = await requestSpeechAudio(card.thaiText, voiceSelect.value, controller);
       if (controller.signal.aborted) return;
-      const result = Learning.updateCardAudio(learningCards, card.id, speech.audioBase64 || "");
-      learningCards = result.cards;
-      saveLearningCards();
-      card = learningCards.find((item) => item.id === cardId);
-      if (currentReviewCard?.id === cardId && card) currentReviewCard = card;
-      if (card?.audioBase64 && !speech.streamed) playAudio(card.audioBase64);
+      if (speech.audioBase64) learningAudioCache.set(cacheKey, speech.audioBase64);
+      if (speech.audioBase64 && !speech.streamed) playAudio(speech.audioBase64);
     } catch (err) {
       if (controller.signal.aborted) return;
       if (playBrowserSpeech(card.thaiText)) return;
-      alert("Could not create audio for this card. " + err.message);
+      showToast("Could not create audio for this card.");
     } finally {
       button.disabled = false;
       button.textContent = originalText;
@@ -1035,10 +1200,10 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   const stopAudioBtn = $("#stopAudioBtn");
 
   const voiceSelect = $("#voiceSelect");
-  const savedVoice = localStorage.getItem("translator_voice");
+  const savedVoice = safeStorage.getItem("translator_voice");
   if (savedVoice) voiceSelect.value = savedVoice;
   voiceSelect.addEventListener("change", () => {
-    localStorage.setItem("translator_voice", voiceSelect.value);
+    safeStorage.setItem("translator_voice", voiceSelect.value);
     stopPlayback();
     lastAudioBase64 = null;
     if (lastTranslationData) lastTranslationData.audioBase64 = "";
@@ -1127,6 +1292,7 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
         body: JSON.stringify({ text, voice, ...(player ? { stream: true } : {}) }),
         signal: controller.signal,
         rawResponse: !!player,
+        trackAbort: false,
       });
       if (controller.signal.aborted) throw new DOMException("Playback stopped", "AbortError");
       const audioBase64 = player ? await player.read(res) : res.data.audioBase64;
@@ -1140,10 +1306,10 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
   }
 
   const speedSelect = $("#speedSelect");
-  const savedSpeed = localStorage.getItem("translator_speed");
+  const savedSpeed = safeStorage.getItem("translator_speed");
   if (savedSpeed) speedSelect.value = savedSpeed;
   speedSelect.addEventListener("change", () => {
-    localStorage.setItem("translator_speed", speedSelect.value);
+    safeStorage.setItem("translator_speed", speedSelect.value);
     if (currentAudio) currentAudio.playbackRate = parseFloat(speedSelect.value);
     currentStreamAudio?.setRate(parseFloat(speedSelect.value));
   });
@@ -1260,23 +1426,91 @@ header .sub{font-size:14px;color:var(--muted);font-weight:400}
     setSaveStatus("");
   });
 
-  async function apiFetch(path, opts = {}) {
-    const { rawResponse, ...fetchOptions } = opts;
-    const controller = opts.signal ? null : new AbortController();
-    if (controller) currentAbort = controller;
-    let res;
-    try {
-      res = await fetch(API_BASE + path, { ...fetchOptions, signal: opts.signal || controller.signal });
-    } catch (err) {
-      if (IS_FILE_MODE) {
-        throw new Error("Local translation server is not running. Start it with npm run local, then refresh this page.");
-      }
-      throw err;
+  async function parseApiResponse(res) {
+    const contentType = res.headers && res.headers.get("content-type") || "";
+    if (contentType.toLowerCase().includes("json")) {
+      try { return await res.json(); } catch { return null; }
     }
-    if (rawResponse && res.ok) return res;
-    const json = await res.json();
-    if (!json.ok) throw new Error(json.error || "Request failed");
-    return json;
+    return null;
+  }
+
+  function statusErrorCode(status) {
+    if (status === 413) return "INPUT_TOO_LARGE";
+    if (status === 429) return "RATE_LIMITED";
+    if (status >= 500) return "PROVIDER_BUSY";
+    return "INTERNAL";
+  }
+
+  function requestError(code) {
+    const safeCode = FRIENDLY_ERRORS[code] ? code : "INTERNAL";
+    return Object.assign(new Error(FRIENDLY_ERRORS[safeCode]), { code: safeCode });
+  }
+
+  function waitForUnlock(path, opts) {
+    unlockMsg.textContent = "";
+    if (IS_FILE_MODE) throw Object.assign(new Error("This app now needs the web address; open it from the link."), { code: "FILE_MODE" });
+    unlockPanel.hidden = false;
+    unlockMsg.textContent = FRIENDLY_ERRORS.UNAUTHENTICATED;
+    pendingUnlock = { path, opts };
+    throw Object.assign(new Error("Unlock required."), { code: "UNLOCK_PENDING" });
+  }
+
+  async function apiFetch(path, opts = {}) {
+    const { rawResponse, unlockRetried, trackAbort, ...fetchOptions } = opts;
+    const controller = new AbortController();
+    const timeoutController = new AbortController();
+    let timeoutId;
+    if (trackAbort !== false) currentAbort = controller;
+    const callerSignal = fetchOptions.signal;
+    delete fetchOptions.signal;
+    let signal;
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function") {
+      signal = AbortSignal.any(callerSignal ? [callerSignal, controller.signal, timeoutController.signal] : [controller.signal, timeoutController.signal]);
+    } else {
+      const combined = new AbortController();
+      const abortCombined = () => combined.abort();
+      [callerSignal, controller.signal, timeoutController.signal].filter(Boolean).forEach((source) => {
+        if (source.aborted) abortCombined();
+        else source.addEventListener("abort", abortCombined, { once: true });
+      });
+      signal = combined.signal;
+    }
+    timeoutId = setTimeout(() => timeoutController.abort(), 30000);
+    try {
+      let res;
+      try { res = await fetch(API_BASE + path, { ...fetchOptions, signal }); }
+      catch (err) {
+        if (timeoutController.signal.aborted) throw Object.assign(new Error("Request timed out."), { name: "AbortError", code: "TIMEOUT" });
+        if (IS_FILE_MODE) throw new Error("Local translation server is not running. Start it with npm run local, then refresh this page.");
+        throw err;
+      }
+      if (rawResponse) {
+        if (!res.ok) {
+          const json = await parseApiResponse(res);
+          const error = requestError(json && json.error && json.error.code || statusErrorCode(res.status));
+          if (error.code === "UNAUTHENTICATED" && !unlockRetried) {
+            clearTimeout(timeoutId);
+            waitForUnlock(path, opts);
+          }
+          throw error;
+        }
+        return res;
+      }
+      const json = await parseApiResponse(res);
+      if (!res.ok || !json || json.ok === false) {
+        const code = json && json.error && json.error.code || statusErrorCode(res.status);
+        const error = requestError(code);
+        if (error.code === "UNAUTHENTICATED" && !unlockRetried) {
+          clearTimeout(timeoutId);
+          waitForUnlock(path, opts);
+        }
+        throw error;
+      }
+      return json;
+    } finally {
+      clearTimeout(timeoutId);
+      if (currentAbort === controller) currentAbort = null;
+    }
   }
 })();
 

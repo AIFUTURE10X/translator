@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createUI, flush } = require("./helpers/translator-ui.cjs");
 const { createAudioContext } = require("./helpers/audio-context.cjs");
-const json = (data) => new Response(JSON.stringify({ ok: true, data }));
+const json = (data) => new Response(JSON.stringify({ ok: true, data }), { headers: { "content-type": "application/json; charset=utf-8" } });
 const line = (data) => new TextEncoder().encode(JSON.stringify(data) + "\n");
 const chunk = { audioBase64: Buffer.alloc(4800).toString("base64"), sampleRate: 24000 };
 
@@ -52,7 +52,7 @@ for (const autoPlay of [false, true]) {
     assert.equal(ui.played.length, 1);
     assert.ok(ui.context.sources.every((source) => source.stopped), "Replay stops the streaming tail");
     await ui.get("saveCardBtn").dispatch("click");
-    assert.match(JSON.parse(ui.storage.get("thai_learning_cards_v1"))[0].audioBase64, /^UklGR/);
+    assert.equal(JSON.parse(ui.storage.get("thai_learning_cards_v1"))[0].audioBase64, undefined, "audio is never persisted");
   });
 }
 
@@ -86,7 +86,7 @@ test("learning cards stream missing audio and save it for replay", async () => {
     await pending;
     await flush();
   }
-  assert.match(JSON.parse(ui.storage.get("thai_learning_cards_v1"))[0].audioBase64, /^UklGR/);
+  assert.equal(JSON.parse(ui.storage.get("thai_learning_cards_v1"))[0].audioBase64, undefined, "audio is never persisted");
 });
 
 test("starting translation playback cancels a playing learning-card stream", async () => {
@@ -139,5 +139,5 @@ test("stream errors preserve text and enable retry without caching partial audio
   assert.match(ui.get("playBtn").title, /retry/);
   assert.ok(ui.context.sources.every((source) => source.stopped));
   await ui.get("saveCardBtn").dispatch("click");
-  assert.equal(JSON.parse(ui.storage.get("thai_learning_cards_v1"))[0].audioBase64, "");
+  assert.equal(JSON.parse(ui.storage.get("thai_learning_cards_v1"))[0].audioBase64, undefined);
 });
