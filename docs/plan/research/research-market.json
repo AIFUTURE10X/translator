@@ -1,0 +1,279 @@
+{
+  "summary": "Research covers the 2025-2026 market as of 29 Sep 2026. I did not modify any repo files and printed no secrets.\n\nBottom line: a translator on its own can't be sold as a subscription. Google Translate (about 1B monthly users, around 250 languages, now with a free Practice mode), Papago (free, supports Thai) and Gemini Live and ChatGPT voice (free) have made translation free. AI speaking tutors for the big languages are crowded and heavily funded: Speak passed $100M annualized revenue at a $1B valuation, Praktika is at about $20M, Loora raised $22M in Sep 2026, and Duolingo has Video Call. What people will pay for is structure, memory and trust on top of translation. That means learning from the phrases you actually translate, spaced repetition review, tone and script coaching, content checked by native speakers, offline packs and honest billing. That product fits a segment the big apps don't serve: people who LIVE with a language (expats, partners and families of Thai people, retirees, long-stay nomads) rather than hobby learners.\n\nThai is the right wedge:\n- Duolingo still has no Thai course, and Speak, Praktika and Langua don't teach Thai.\n- Ling ($14.99/mo, $79.99/yr, about $149 lifetime) is the default choice, but reviews complain about unreliable voice recognition.\n- ThaiPod101 is large but overwhelming.\n- A wave of small AI-built Thai apps is already competing on script and tones: StudyThai.ai ($69.99/yr), Effortless Thai ($54.99/yr), Jam Kham. So tone and script features alone won't set you apart.\n\nThe gap nobody fills is translate-then-learn, plus a 'couple/family' mode, plus the reverse market of Thais learning English. Thailand ranks 116/123 on EF EPI 2025, and the government is training 100K tourism workers in English. That gives a B2B hospitality channel.\n\nRecommended positioning: \"The translator that teaches you the language of your life\". Start with bidirectional Thai<->English, then expand the same engine to other Southeast Asian relocation and relationship languages.\n\nRecommended pricing:\n- **Free tier:** capped, but spaced repetition review is always free.\n- **Plus:** $9.99/mo or $59.99/yr (7-day trial on the annual plan only, with a reminder before the charge).\n- **Trip Pass:** $7.99 for 14 days.\n- **Family/Couple:** $99/yr.\n- **AI voice minute top-ups.**\n- **Founders lifetime:** limited, web-only, $149.\n- **Thai local pricing.**\n- **B2B:** hotel seats plus a tutor dashboard.\n\nThese prices sit at the category medians (Education: $9.99/mo, $44.99/yr) and below Speak, Praktika and Talkpal.\n\nAI costs support this if live voice is capped. Translation and TTS cost pennies per user per month on Gemini Flash or Flash-Lite. A live voice tutor costs roughly $0.12 per 10 minutes, so heavy unlimited use would eat the margin.\n\nFor a future sale: small subscription apps sell for about 3-5x profit on Acquire.com (SaaS median 3.9x) and about 2.9x median (5.4x or more top quartile) on Flippa for mobile apps. Buyers mark down thin 'AI wrappers'. They pay for verified recurring revenue from RevenueCat or Stripe, cohort retention, a documented AI cost per user at non-promotional prices, provider fallback, content you own, and founder independence.\n\nThe current repo has none of the measurement or protection a buyer needs:\n- Progress is stored only in the browser's localStorage.\n- There are no analytics.\n- There is no auth or rate limiting since the PIN was removed, so anyone can spend the Gemini key.\n- Gemini 2.5 Flash translation runs with thinking left on by default, which adds billed output tokens and latency.\n- The Thai packs are hard-coded in public/learning.js as a ThaiLearning global.\n\nSo the rebuild should prioritise these as much as new features.",
+  "findings": [
+    {
+      "title": "Market size and leaders: growing, but money is concentrating in AI speaking tutors and Duolingo",
+      "detail": "Language-learning apps made about $1.54B in consumer app revenue in 2025 (+18.8% YoY) from about 327M downloads. That figure comes from Business of Apps via a search snippet; the page itself returned 403. Duolingo Q2 2026: 58.7M DAU (+23%), 140.6M MAU, 12.7M paid subscribers (+17%), revenue $298.5M (+18%), bookings only +8%, gross margin 72.6%. Management is deliberately putting user growth and retention ahead of monetization and is testing longer free trials. AI-native speaking apps have raised large sums: Speak hit $100M annualized revenue in Nov 2025 at a $1B+ valuation (OpenAI Startup Fund is an investor), Praktika is at about $20M revenue on $38M raised, and Loora raised a $22M Series B in Sep 2026 and says it has 15M learners. Implication: don't try to out-build them on generic AI conversation in major languages. Win on underserved languages and real-life use cases.",
+      "sources": [
+        "https://www.sec.gov/Archives/edgar/data/0001562088/000162828026053299/q2fy26duolingo6-30x26share.htm",
+        "https://www.businessofapps.com/data/language-learning-app-market/",
+        "https://finance.yahoo.com/news/1-billion-ai-startup-backed-144613265.html",
+        "https://www.speak.com/blog/series-c",
+        "https://getlatka.com/companies/praktika.ai",
+        "https://finance.yahoo.com/technology/ai/articles/ai-english-tutor-loora-aims-120000973.html"
+      ]
+    },
+    {
+      "title": "Duolingo: huge, but no Thai, and it upset free users",
+      "detail": "Pricing: Super about $12.99/mo. Max is $29.99/mo or $168/yr and, per community and press reports from Sep 2026, is being phased out for new subscribers. Video Call is being extended to Super, and 'Explain My Answer' became free in Jan 2026. The July 2025 'Energy' system, which drains even on correct answers, caused a big backlash: a Reddit post with about 3K upvotes, users with long streaks quitting, and subreddit mods protesting. There is still no Thai course in 2026. Gaps: gamification over real-world usefulness, a punishing free tier, and no learning from the user's own life. Duolingo is also investing in Thailand for Thais learning English (Learning Pavilion at ICONSIAM, Sep 2025), so it is the main competitor in the reverse Thai-to-English market.",
+      "sources": [
+        "https://beginnersinai.org/duolingo-max-explained/",
+        "https://nibble-app.com/blog/is-duolingo-max-worth-it",
+        "https://www.duolingo.com/help/what-is-duolingo-max",
+        "https://www.classcentral.com/report/duolingo-breaks-hearts-for-energy/",
+        "https://www.androidauthority.com/quitting-duolingo-energy-system-3599842/",
+        "https://effortlessthai.app/blog/duolingo-thai",
+        "https://www.thaipr.net/en/education_en/3645438"
+      ]
+    },
+    {
+      "title": "Legacy course apps: Babbel, Busuu, Memrise, Pimsleur, LingQ. Pricing anchors and billing complaints",
+      "detail": "Prices: Babbel about $15.25/mo on a 3-month plan or $107.64/yr, lifetime $299 (often on sale at $159-220), covering 14 languages, with an AI Conversation Partner. Busuu about $9.99/mo for one language or $13.99 for all (Premium Plus adds AI conversations). Memrise Pro $61.99/yr. Pimsleur $19.95-20.95/mo, lifetime about $475. LingQ $14.99/mo or $119.99/yr (the free tier allows only 20 saved words). Recurring complaints: hard cancellation, refund refusals, surprise renewals (Babbel BBB and Trustpilot, Busuu 'predatory billing'), slow progress past beginner level, and little speaking practice. Memrise pulled community courses out of its apps in 2024, which left a gap for user- and teacher-made courses. Implication: honest billing (trial reminders, one-tap cancel) is itself a selling point, and lifetime prices are well established at $150-$475.",
+      "sources": [
+        "https://testprepinsight.com/resources/how-much-does-babbel-cost/",
+        "https://9to5toys.com/2026/09/14/this-exclusive-offer-gives-you-lifetime-access-to-all-babbel-language-lessons/",
+        "https://www.bbb.org/us/ny/new-york/profile/internet-service/babbel-0121-87145663/complaints",
+        "https://www.complaintsboard.com/busuu-b118025",
+        "https://www.hellonabu.com/blog/en/how-much-do-language-learning-apps-cost/",
+        "https://www.memrise.com/blog/changes-to-the-memrise-app",
+        "https://speakfluentreviews.com/pimsleur-lifetime/",
+        "https://www.saasworthy.com/product/lingq/pricing"
+      ]
+    },
+    {
+      "title": "AI speaking apps (Speak, Praktika, Talkpal, Langua): conversion comes from voice practice, complaints are billing and shallowness",
+      "detail": "Speak: Premium about $18/mo or $84/yr, Premium Plus about $40/mo or $165/yr. Six languages, no Thai. Voice roleplay is what gets people to pay. Complaints: brief feedback, lenient speech recognition, repetitive content at higher levels, and no spaced repetition or vocabulary tracking. Praktika: $9.99/mo or $119.99/yr (promos around $49.99), 12 languages, no Thai. Avatars drive conversion. Complaints: surprise $120 annual charges after trials, loose structure, lag, and 10-20 minutes of onboarding. Talkpal: $19.99/mo or $119.99/yr, 130+ languages including Thai. Complaints: robotic voices and unreliable pronunciation scoring. Langua: 23 languages, no Thai. The pattern across the category is 'sneaky weekly or annual trial, repetitive shallow chats, no memory of what you learned'. A product combining AI conversation with spaced-repetition memory of your own phrases, and honest trials, addresses all three complaints.",
+      "sources": [
+        "https://speakshark.com/blog/speak-app-pricing-per-month-2026",
+        "https://languatalk.com/blog/speak-app-review/",
+        "https://lingrow.io/blog/praktika-review",
+        "https://ie.trustpilot.com/review/praktika.ai",
+        "https://aicurator.io/talkpal-pricing/",
+        "https://en.wikipedia.org/wiki/Talkpal_AI",
+        "https://languatalk.com/blog/whats-the-best-ai-for-language-learning/",
+        "https://unstar.app/blog/is-speak-elsa-talkpal-loora-learna-ai-english-apps-legit-2026"
+      ]
+    },
+    {
+      "title": "Translators are commoditized and free; Google is adding learning features",
+      "detail": "Google Translate: about 1B monthly users, around 250 languages, Gemini-powered. It added Practice (AI-generated listening and speaking scenarios, streaks) in Aug 2025, starting with English<->Spanish/French/Portuguese and expanding to about 20 more countries and a few more pairs. Pronunciation practice (Apr 2026) covers only English, Spanish and Hindi on Android in the US and India. Google says about a third of mobile users use Translate for learning. Thai is not in Practice yet, but the risk is real. Papago: free, supports Thai, and every feature (voice, camera, offline, conversation) is free for personal use. DeepL: Individual $8.74/mo billed annually (300K characters). Thai arrived only as API early access in June 2025, and DeepL has no learning features. iTranslate: weekly $4.99-7.99, monthly $7.99-9.99, $99.99/yr, a typical aggressive translator paywall. Reverso Premium is about €6.49/mo billed annually and already turns translations into flashcards (Rememberry, DuoCards and Translation To Flashcard do too). So 'translate + save to flashcards' is necessary but not enough. It needs AI-built lessons, audio, tones, context and conversation around the saved phrases.",
+      "sources": [
+        "https://ppc.land/google-translate-turns-20-1-billion-users-250-languages-and-new-ai-features/",
+        "https://blog.google/products-and-platforms/products/translate/language-learning-live-translate/",
+        "https://apps.apple.com/us/app/naver-papago-ai-translator/id1147874819",
+        "https://en.ai-pedias.com/tools/papago",
+        "https://www.eesel.ai/blog/deepl-pricing",
+        "https://www.deepl.com/en/blog/vietnamese-thai-hebrew-launch",
+        "https://adapty.io/paywall-library/itranslate-translator/",
+        "https://documents.reverso.net/Pricing.aspx?origin=1&lang=en",
+        "https://chromewebstore.google.com/detail/rememberry-translate-and/dipiagiiohfljcicegpgffpbnjmgjcnf"
+      ]
+    },
+    {
+      "title": "General-purpose AI voice is a free competitor, so differentiate on structure and memory",
+      "detail": "Gemini Live is free on all tiers and handles 40+ languages with corrections. Gemini 3.8 Live launched 15 Sep 2026, and OpenAI has a new GPT-Live voice model. Press stories describe people replacing Duolingo or tutors with these tools. A paid product has to add what a raw chatbot lacks: a curriculum, spaced-repetition memory of the user's own phrases, tone and script visualisation, cultural and politeness rules (khrap/kha, formal registers), offline packs, progress tracking, and shared family or tutor accounts.",
+      "sources": [
+        "https://www.androidauthority.com/i-replaced-duolingo-with-gemini-3696132/",
+        "https://www.androidauthority.com/openai-gpt-live-voice-model-3685616/",
+        "https://stob.ai/blog/gemini-3-8-live-realtime-voice-agents",
+        "https://medium.com/activated-thinker/chatgpt-voice-mode-replaced-my-20-hour-language-tutor-6ce4b36539d3"
+      ]
+    },
+    {
+      "title": "Thai-learning niche: Ling leads, several small AI-built apps are arriving, and tones plus speaking remain unsolved",
+      "detail": "Ling (Simya Solutions, run by a German expat in Thailand) is the most common pick for Thai: about $14.99/mo, $79.99/yr (often discounted), lifetime about $149, covering 60+ languages. Reviews complain that voice recording fails often and the app crashes. ThaiPod101 costs $4-$23/mo on 24-month terms (up to about $47 on 1-month terms) and is 'overwhelming'. Pimsleur is good for speaking but weak on script. New Thai-only apps in 2025-26: StudyThai.ai ($9.99/mo or $69.99/yr, AI tone calculator, 28 scenarios), Effortless Thai ($14.99/mo or $54.99/yr, tone colour-coding, FSRS), Jam Kham (script-first, tone rules, word boundaries), ChickyTutor. Review sites agree on the gaps: speech recognition is unreliable for tonal languages, there is no real conversational feedback, native speech is faster than app audio, and motivation fades. Tone and script features are becoming standard. The unclaimed spaces are (a) translate-then-learn from your real life, (b) couple/family learning in both directions, and (c) Isan/Lao phrases for in-laws, which no app serves.",
+      "sources": [
+        "https://languageappguide.com/best-apps/best-app-to-learn-thai/",
+        "https://www.alllanguageresources.com/ling/",
+        "https://ling-app.com/pricing/",
+        "https://justuseapp.com/en/app/1403783779/ling-app-learn-60-languages/reviews",
+        "https://www.thaipod101.com/pricing",
+        "https://studythai.ai/blog/best-apps-2026",
+        "https://effortlessthai.app/blog/duolingo-thai",
+        "https://jamkham.com/compare/duolingo/",
+        "https://preply.com/en/blog/best-apps-to-learn-thai/"
+      ]
+    },
+    {
+      "title": "Who buys Thai learning, and how much they will pay",
+      "detail": "Tourists: 32.9M foreign arrivals in 2025 (-7.2%). The 2026 outlook runs from roughly flat to TAT's 36.7M target. They want translation first, won't subscribe for long, and suit a short Trip Pass. Long-stayers: the DTV nomad visa had 35K+ applicants in its first year. They are price-sensitive and stay for months, so annual plans fit. Retirees: more than 100K on retirement long-stay visas, and Phuket alone has about 115K expats. They have high willingness to pay, prefer audio-first, simple UI and large text, and respond to lifetime deals. They are reached through expat Facebook groups in Pattaya, Hua Hin and Chiang Mai. Partners and families: 10K+ Thai-foreign marriages were registered in Bangkok in 2023 alone, and a 2004 survey counted about 20K Isan women married to foreigners, 87% to Westerners. This is the most motivated segment ('talk to my in-laws'), it has an emotional reason to buy, and it suits Family/Couple plans. Thais learning English: Thailand ranks 116/123 on EF EPI 2025 ('very low', speaking 377), the Labour Ministry is training 100K workers in 62 provinces in English and hospitality, and Chinese is the fastest-growing language among Thai learners. That supports a Thai-UI, B2B2C hospitality product at local prices. Hospitality English benchmarks: HotelReady English charges about $700 per course for 4 staff, Practice Me Pro is $19/mo, and goFLUENT is enterprise-only.",
+      "sources": [
+        "https://www.nationthailand.com/news/general/40060860",
+        "https://skift.com/2026/01/06/why-thailands-foreign-tourist-numbers-slipped-in-2025-and-what-it-means-for-2026/",
+        "https://www.staywiseapp.com/blog/thailand-digital-nomad-statistics-2026",
+        "https://www.internationalinsurance.com/countries/thailand/retiring/",
+        "https://www.khaosodenglish.com/featured/2017/11/30/isaan-love-triangle-thai-men-found-lacking-farang-loving-women/",
+        "https://phuket-insider.com/en/blog/marriages-between-foreigners-and-thais-pros-cons-and-nuances/",
+        "https://thethaiger.com/news/national/thailand-english-proficiency-2025",
+        "https://toutelathailande.fr/en/information/thailand-100-000-workers-trained-in-english-hospitality-boost-tourism/",
+        "https://www.hotelreadyenglish.com/",
+        "https://practiceme.app/for/english-for-hospitality"
+      ]
+    },
+    {
+      "title": "Subscription benchmarks for pricing and paywall design (RevenueCat State of Subscription Apps 2026)",
+      "detail": "Education category medians: $9.99/mo, $44.99/yr, $5.49/wk. Annual plans make up about 59-66% of the mix, and 78% of trials start on day 0. Across all categories, hard paywalls convert 10.7% by day 35 versus 2.1% for freemium, with $3.09 versus $0.38 revenue per install at day 60. Longer trials (17-32 days) convert 42.5% versus 25.5% for trials under 4 days. 55% of 3-day-trial cancellations happen on day 0. AI apps earn 41% higher first-year realized LTV ($30.16 vs $21.37) but retain 36% worse at 12 months on monthly plans, which argues for pushing annual plans. On Google Play, 31% of cancellations are involuntary billing failures, so add dunning (automatic payment-failure retries and reminders). Education D30 retention is typically only about 2-3%. Trial-to-paid figures differ between the RevenueCat pages I read, so treat them as ranges.",
+      "sources": [
+        "https://www.revenuecat.com/state-of-subscription-apps-2026-education",
+        "https://www.revenuecat.com/blog/growth/subscription-app-trends-benchmarks-2026",
+        "https://www.revenuecat.com/state-of-subscription-apps",
+        "https://www.businessofapps.com/data/education-app-benchmarks/"
+      ]
+    },
+    {
+      "title": "Distribution and platform fees: go web and PWA first, then native wrappers",
+      "detail": "Apple's Small Business Program charges 15% for developers under $1M in proceeds. Google Play subscriptions are 15% from day one. Since the May 2025 Epic v. Apple anti-steering ruling, US iOS apps can link to web checkout with 0% Apple commission. Apple asked the court on 13 Aug 2026 for a 5-15% fee (5% for small-business members), and the judge has not ruled. Web checkout also gives you the customer's email and a lifecycle-marketing channel. PWA limits: iOS has no install prompt (users must find Share > Add to Home Screen), push works only after install, and there are no widgets, Live Activities or background refresh. PWAs, however, get Google SEO traffic and instant use from a link. Language apps grow through TikTok and Instagram with regional creators and shareable streak cards (Duolingo's playbook), and indie apps increasingly use micro-influencers and faceless AI-narrated content. SEO for 'how to say X in Thai' should be bilingual: English pages for expats, Thai pages for Thais learning English, since over 70% of searches in Thailand are in Thai.",
+      "sources": [
+        "https://developer.apple.com/app-store/small-business-program/",
+        "https://www.revenuecat.com/blog/engineering/small-business-program",
+        "https://www.revenuecat.com/blog/growth/apple-anti-steering-ruling-monetization-strategy",
+        "https://appsops.store/blog/app-store-external-purchase-link-2026",
+        "https://www.magicbell.com/blog/pwa-vs-native-app-when-to-build-installable-progressive-web-app",
+        "https://growthcurve.co/what-the-best-language-learning-apps-get-right-about-growth",
+        "https://stormy.ai/blog/tiktok-organic-strategy-viral-app-growth",
+        "https://www.relevantaudience.com/seo/the-ultimate-guide-to-seo-in-bangkok-for-2025/"
+      ]
+    },
+    {
+      "title": "What an acquirer pays for, and typical multiples",
+      "detail": "Acquire.com: the confirmed median SaaS sale in 2025 was 3.9x profit (average in the low-to-mid 4x range), the median SaaS margin was 71%, and deals take about 81 days. Its 'State of the Deal 2026' puts SaaS at 3-5x profit or 1-3x revenue. Listings priced 20% above fair value draw serious interest from about 2% of buyers, versus about 92% when priced 20% below. AI businesses are now 10.5% of submissions. Flippa: the median mobile-app profit multiple is about 2.9x, with the top quartile at 5.4x or more. Mobile multiples fell from 9.92x profit in H2 2022 to 2.93x in H2 2024, and buyers now 'forensically' check where growth comes from. One lower-confidence broker blog says undifferentiated API wrappers sell for about 3-5x revenue versus 8-12x for defensible AI businesses with their own data, and that single-provider dependence and margins based on promotional pricing are red flags. Buyer checklist: 12+ months of verified revenue (Stripe or RevenueCat), MRR trend, churn, annual-plan share, cohort retention, diversified acquisition channels, AI cost per active user at list prices, a fallback model provider, clean tested and documented code, owned content and trademark, privacy compliance (GDPR, Thailand PDPA), and no dependence on the founder. Worked examples: $5K MRR at a 70% margin is about $42K a year in profit, worth roughly $125-190K. $20K MRR is about $168K a year in profit, worth roughly $500-750K.",
+      "sources": [
+        "https://blog.acquire.com/acquire-com-biannual-acquisition-multiples-report-jan-2026/",
+        "https://blog.acquire.com/business-acquisitions-2026-webinar/",
+        "https://flippa.com/blog/mobile-app-valuation-key-methods-metrics-and-multiples-for-2025/",
+        "https://flippa.com/blog/digital-business-valuation-multiples/",
+        "https://sellmycode.co/blogs/ai-businesses-for-sale/",
+        "https://www.feinternational.com/blog/saas-due-diligence-checklist-buyers",
+        "https://wildfront.co/ai-saas-due-diligence-checklist"
+      ]
+    },
+    {
+      "title": "AI unit economics, and repo issues that hurt margin and saleability",
+      "detail": "Official Gemini paid-tier prices: 2.5 Flash is $0.30 per 1M input tokens and $2.50 per 1M output. 2.5 Flash-Lite is $0.10 and $0.40. 3.8 Flash TTS is $0.50 per 1M text input and $9 per 1M audio output, which at about 25 audio tokens per second works out to about $0.0135 per minute of speech. One third-party source says TTS prices are promotional until 31 Dec 2026 and then double; I have not verified this. Live audio input costs about $0.005 per minute, and a 10-minute voice session costs about $0.12 in model spend. My estimates: about $0.0008 per translation on 2.5 Flash with thinking off, or about $0.0002 on Flash-Lite. A heavy translator user (1,500 translations plus TTS a month) costs about $1-2.5 a month, much less if phrase audio is cached. An uncapped live voice tutor could cost $5-20 a month per heavy user, so it needs minute caps and top-ups. Use the paid tier: the free tier lets Google use your content to improve its products, which is a privacy problem for users' personal messages. Repo observations (read-only): (1) lib/translate.ts calls gemini-2.5-flash with no thinkingConfig or JSON response type. 2.5 Flash thinks by default, adding billed output tokens and latency to every translation. (2) There is no auth or rate limiting on /api/translate/* since the PIN was removed (commit d2b76ae), so anyone who finds the URL can spend the API key. (3) Learning progress and cards live only in localStorage, with no accounts, sync or analytics, so there are no retention cohorts to show a buyer. (4) Thai packs are hard-coded in public/learning.js as a ThaiLearning global. Multiple languages need a data-driven content and language-profile model. (5) Speech-to-text uses whisper-large-v3 through a second provider (Groq, it appears), which adds a vendor. That provides some redundancy but should sit behind a provider abstraction.",
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/pricing",
+        "https://mxchat.ai/gemini-tts-pricing-tokens-per-second/",
+        "https://rywalker.com/research/gemini-live-api",
+        "https://www.getapipulse.com/blog-gemini-3-8-live-api.html"
+      ]
+    }
+  ],
+  "feature_ideas": [
+    {
+      "name": "Translate-to-Learn loop ('Save & Learn')",
+      "description": "Every text, voice or camera translation gets a one-tap 'Learn this' button. It creates a rich card: script, romanization, tone colours, male/female polite forms (khrap/kha), cached native-quality audio at two speeds, an example sentence and a cultural note. The card goes into an FSRS spaced-repetition deck grouped by situation (taxi, market, in-laws). A daily 'from your week' review is built from what the user actually translated.",
+      "why_it_matters": "This is the core differentiator. Google, Papago and DeepL translate for free but don't teach, and course apps don't use the learner's real life. It turns a free utility habit into a paid learning habit, and review is cheap to run because it uses no live AI.",
+      "effort": "M"
+    },
+    {
+      "name": "Multi-language engine with language profiles",
+      "description": "Replace the hard-coded ThaiLearning packs with data-driven language profiles: script, romanization scheme, tones or pitch, politeness and gender particles, text direction, and word-segmentation rules. Content packs are stored as JSON or database rows per language pair and direction. AI drafts packs and native reviewers approve them. Launch Thai<->English both ways, then Vietnamese, Indonesian, Filipino, Khmer, Lao/Isan, Japanese, Korean and Spanish.",
+      "why_it_matters": "The owner wants to teach many languages. A data-driven engine makes each new language mainly a content task rather than a code rewrite. A reviewed content library is also IP a buyer values, unlike prompts.",
+      "effort": "L"
+    },
+    {
+      "name": "Tone & Pronunciation Coach",
+      "description": "Record a phrase and see a pitch-contour graph against the native contour for each syllable. Minimal-pair drills (maa/maa/maa), a tone-rule explainer (consonant class + vowel length + tone mark), and slow-to-native speed ladders. Scoring uses pitch extraction on the device plus AI feedback, not just speech-to-text.",
+      "why_it_matters": "Unreliable tone feedback is the top complaint about Thai apps, including Ling's voice recognition failures. A visual, trustworthy coach is very 'interactive' and makes good screen-recorded TikTok content.",
+      "effort": "L"
+    },
+    {
+      "name": "AI Roleplay Scenarios (voice), with caps",
+      "description": "Short guided voice scenes built from real expat and partner life: taxi and Grab, the market, the pharmacy and hospital, the immigration 90-day report, dinner with your partner's parents, a landlord, a massage shop. Each scene includes a pre-teach of key phrases, the live conversation, and a recap that saves the mistakes as cards. Plus includes 60 minutes a month; more minutes are sold as top-ups.",
+      "why_it_matters": "Voice practice is what converts users to paid at Speak, Praktika and Duolingo Video Call, and none of them offers Thai. Caps keep AI cost at about $0.012 a minute under control, and the recap-to-cards step answers the 'no memory' complaint.",
+      "effort": "L"
+    },
+    {
+      "name": "Couple & Family Mode",
+      "description": "A shared household space where a Thai partner and a foreign partner learn each other's language. The Thai partner can record their own voice for phrases ('Mum's voice'), send a 'phrase of the day', and see progress. Decks are shared, and there is a Family plan for up to 6 members.",
+      "why_it_matters": "Partners and families are the most motivated buyers, and nobody targets them directly. Two-way learning doubles the users in each household, and invitations drive organic growth.",
+      "effort": "M"
+    },
+    {
+      "name": "Conversation Interpreter + Recap",
+      "description": "A split-screen, face-to-face interpreter: each person gets their half of the screen, it detects who is speaking, and it shows romanization. After the conversation it produces a recap of the 5 most useful phrases from what was said, with one tap to learn them.",
+      "why_it_matters": "It matches Google and Papago's core use for travellers, then feeds straight into the learning loop, which they don't do. It is the main feature for the Trip Pass.",
+      "effort": "M"
+    },
+    {
+      "name": "Offline Phrasebook Packs with pre-generated audio",
+      "description": "Downloadable situation packs (airport, food allergies, hospital, temple etiquette, Isan phrases for in-laws) with audio generated once, cached on a CDN and stored on the device. They work in flight mode.",
+      "why_it_matters": "Travellers need offline use and will pay for it (iTranslate and Reverso gate offline behind Premium). Pre-generating audio brings the marginal TTS cost to zero and protects gross margin.",
+      "effort": "M"
+    },
+    {
+      "name": "Tutor / Teacher Mode",
+      "description": "Tutors (italki and Preply Thai tutors, Bangkok language schools with ED-visa students, English teachers in Thailand) create or import packs from their lessons, share a class code, assign daily reviews and roleplays, and see a progress dashboard. It is free for up to 5 students; Tutor Pro unlocks more.",
+      "why_it_matters": "It covers the owner's 'teach languages' goal and fills the gap Memrise left when it removed community courses. Tutors bring students with them, which lowers acquisition cost, and B2B2C revenue and data make the business more attractive to buyers.",
+      "effort": "L"
+    },
+    {
+      "name": "Hospitality English for Thai staff (B2B)",
+      "description": "A Thai-language UI with role-based tracks (front desk, housekeeping, F&B, spa, drivers), AI guest-roleplay, a manager dashboard, completion certificates, and per-seat billing in THB. It reuses the same engine in the Thai-to-English direction.",
+      "why_it_matters": "Thailand ranks 116/123 in English and has a government programme training 100K tourism workers. Hotels pay for seats in bulk, which gives recurring revenue that is less seasonal than tourist B2C and lets you sell to hotel groups.",
+      "effort": "XL"
+    },
+    {
+      "name": "Accounts, cloud sync & honest billing",
+      "description": "Email, Apple and Google sign-in; progress synced across web and phone; RevenueCat entitlements covering Stripe web checkout, App Store and Play; a trial reminder 48 hours before the charge; one-tap cancel; and dunning for failed payments.",
+      "why_it_matters": "You can't sell subscriptions or show retention without accounts. Honest billing answers the most common complaint in the category (Praktika, Busuu, Babbel), and verified revenue records are the first thing a buyer asks for.",
+      "effort": "M"
+    },
+    {
+      "name": "Usage caps, abuse protection & AI cost dashboard",
+      "description": "Per-user quotas by plan, rate limiting and bot protection on /api, Gemini thinking disabled for translation, JSON response mode, Flash-Lite routing for simple strings, an audio cache, a provider-abstraction layer with a fallback vendor, and an admin view of cost per active user.",
+      "why_it_matters": "Right now anyone can spend the API key. Buyers discount AI apps that depend on one provider or whose margins rely on promotional prices, so a documented cost per user at list prices protects the valuation.",
+      "effort": "M"
+    },
+    {
+      "name": "Product analytics & learning outcomes",
+      "description": "PostHog or a similar tool for funnels, D1/D7/D30 cohorts, trial conversion and paywall A/B tests, plus learner-facing progress: words mastered, tone accuracy trend, and a CEFR-style level estimate.",
+      "why_it_matters": "Buyers pay for proven retention, and learners stay when they can see progress. It also lets you tune the paywall against RevenueCat benchmarks.",
+      "effort": "S"
+    },
+    {
+      "name": "Streaks, widgets & a daily phrase push",
+      "description": "A gentle streak with freezes (no Duolingo-style energy penalties), a home-screen widget showing today's phrase with audio, push notifications, and weekly email progress reports. Widgets and reliable push need native wrappers on iOS.",
+      "why_it_matters": "Education apps typically keep only about 2-3% of users at D30. Habit loops lift retention, and avoiding penalty mechanics lets you win over users who left Duolingo over Energy.",
+      "effort": "M"
+    },
+    {
+      "name": "Shareable 'Say it right' clips & progress cards",
+      "description": "One-tap export of a vertical video: the user's attempt, the native audio and the tone graph, branded, with a deep link to install. Also streak and milestone cards for Instagram, TikTok and LINE.",
+      "why_it_matters": "Duolingo's growth relied on user-made streak content. This gives free TikTok, Reels and LINE reach in expat and Thai-couple communities.",
+      "effort": "S"
+    },
+    {
+      "name": "Programmatic SEO phrase pages",
+      "description": "Thousands of static, bilingual pages ('How to say \"no spicy\" in Thai', and Thai-language pages for English phrases) with audio, romanization, tone breakdown and cultural notes, each with a CTA to save the phrase in the app. Generated from the reviewed content database.",
+      "why_it_matters": "The web PWA can earn low-cost search traffic, which the App Store alone can't provide. Organic acquisition also makes revenue more durable in a buyer's eyes.",
+      "effort": "M"
+    },
+    {
+      "name": "Politeness & culture engine",
+      "description": "Automatic variants for the speaker's gender particles (khrap/kha), formal and informal registers, and speaking to elders or monks, plus 'culture tips' on each card (the wai, head and feet etiquette, temple rules) and warnings when a literal translation would sound rude.",
+      "why_it_matters": "It turns 'reliable' into something users can see, a trust feature Google Translate doesn't offer. It matters most to partners meeting family and to hospitality staff.",
+      "effort": "S"
+    },
+    {
+      "name": "Placement quiz & personalized path",
+      "description": "A 2-minute onboarding: why you're learning (partner, living here, trip, work), your level, and whether you want to read the script. It builds a personal path mixing packs, roleplays and saved phrases, with a quick first win in under 60 seconds.",
+      "why_it_matters": "Most trials are cancelled on day 0, so the first session decides conversion. Keeping onboarding short also avoids Praktika's 10-20 minute onboarding complaint.",
+      "effort": "S"
+    }
+  ],
+  "recommendations": [
+    "POSITIONING: \"The translator that teaches you the language of your life.\" Target people who LIVE with a language (expats, Thai partners and families, retirees, long-stay nomads, and in reverse Thai hospitality workers learning English), not hobby learners. Lead message: translate anything, then turn it into lessons, audio and conversation practice in one tap. Don't market yourself as 'another Duolingo' or 'another AI tutor'.",
+    "WEDGE, THEN EXPAND: launch Thai<->English in both directions first. Duolingo, Speak, Praktika and Langua have no Thai; Ling is weak on voice; Google's Practice mode has no Thai. Then add languages where people move for relationships or retirement and where AI-tutor coverage is thin: Vietnamese, Indonesian, Filipino, Khmer, Lao/Isan. After that, the generic engine can open Japanese, Korean and Spanish. Every language ships as a native-reviewed content pack in the same data-driven engine.",
+    "PRICING - FREE: translator with daily caps (e.g. 25 text and 5 voice/camera translations a day), up to 50 saved cards, unlimited spaced-repetition review (costs nothing to run), 1 starter pack per language, 1 short roleplay a day. No energy or penalty mechanics.",
+    "PRICING - PLUS: $9.99/mo or $59.99/yr (show it as 'about $5/mo'; also test $69.99). 7-day free trial on the annual plan only, a reminder 48 hours before the charge, and one-tap cancel. Includes all languages and packs, unlimited translation under fair use, offline packs, the tone coach, and 60 minutes a month of AI voice roleplay. This matches the RevenueCat Education medians ($9.99/mo, $44.99/yr) and is below Ling ($79.99), Speak ($84), Babbel (about $108), Praktika and Talkpal ($119.99).",
+    "PRICING - ADD-ONS: Trip Pass at $7.99 for 14 days (non-renewing, aimed at the 30M+ tourists, with an 'upgrade to annual at 30% off' offer after the trip). Family/Couple at $99/yr for up to 6 members. AI voice top-up at $4.99 per 100 minutes. Thailand local pricing for Thai users learning English, around THB 149/mo or THB 990/yr.",
+    "LIFETIME: only a limited 'Founding Member' lifetime at $149, sold on the web only, capped at a few hundred units, with fair-use AI voice (e.g. 30 min/mo). Anchor against Ling (about $149), Babbel ($299) and Pimsleur (about $475). Keep lifetime sales under about 15% of revenue, because buyers value recurring revenue and lifetime deals reduce it.",
+    "B2B: (1) Tutors and schools: free for up to 5 students, Tutor Pro about $15/mo for up to 30, students get discounted Plus. (2) Hotels: about THB 150-200 (about $4-6) per staff seat per month, minimum 10 seats, with a manager dashboard and certificates. Run 2-3 pilots in Pattaya, Phuket or Hua Hin before building the full XL feature set.",
+    "DISTRIBUTION ORDER: (1) Web PWA plus programmatic bilingual SEO phrase pages plus Stripe web checkout (0% store fee, and you capture email). (2) Wrap with Capacitor for the App Store and Google Play by months 2-3 for store search, trust, widgets and reliable push. Enrol in Apple's Small Business Program (15%) and use RevenueCat to unify entitlements across web, iOS and Android. Use US external purchase links while they are commission-free, and watch Apple's pending 5-15% fee proposal. (3) Content: TikTok, Reels and YouTube Shorts ('Thai partner teaches farang', tone-fail challenges, market roleplays), Thai-couple and expat micro-creators, and expat Facebook groups (Pattaya, Hua Hin and Chiang Mai retirees), r/Thailand and r/learnthai, and LINE for Thai users. (4) Partnerships with Thai tutors and schools.",
+    "REBUILD PRIORITIES FOR THE CODEX PLAN (business-critical first): accounts and cloud sync; plan quotas, rate limiting and bot protection on /api (currently open to anyone); Gemini thinkingConfig off plus JSON response mode for translation; route simple strings to Flash-Lite; cache all pack audio; a provider-abstraction layer with a fallback vendor; RevenueCat plus Stripe; PostHog analytics; a data-driven multi-language content model to replace the hard-coded ThaiLearning packs. Then build the Save & Learn loop, the tone coach, capped roleplays, couple mode and offline packs.",
+    "AI COST GUARDRAILS: budget AI at list prices, not promotional ones (one unverified source says Gemini TTS prices double on 1 Jan 2027). Aim for AI cost under 15% of net revenue per paying user and at least 75% gross margin after store fees. Pre-generate and cache all curated audio. Cap live voice minutes. Move to Gemini's paid tier (free-tier data can be used to improve Google's products), and publish a privacy policy covering PDPA and GDPR.",
+    "BUYER-READINESS FROM DAY ONE: form a company to own the code, content, domain, trademark and store accounts. Keep 12+ months of clean revenue data in Stripe or RevenueCat. Track MRR, churn, annual-plan share, D30 and M3 cohorts, CAC by channel, and AI cost per active user. Maintain tests, CI and documentation so the business doesn't depend on you. Build content IP (native-reviewed packs, recorded audio) rather than just prompts. Realistic outcome: at $5K MRR with a 70% margin, expect about $125-190K. At $20K MRR, about $500-750K (roughly 3-4.5x profit on Acquire.com or Flippa). Price at or slightly below fair value when listing.",
+    "VALIDATE BEFORE THE XL BUILDS: run a 4-6 week web beta with a waitlist and pricing test ($59.99 vs $69.99 annual; hard paywall after onboarding vs freemium). Aim for at least 5% of downloads starting a trial and at least 30% of trials converting before spending on the B2B hotel product or on more than 3 languages."
+  ]
+}

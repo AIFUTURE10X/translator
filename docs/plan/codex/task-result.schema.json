@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CodexTaskResult",
+  "description": "Final message of every Codex run. Passed to `codex exec --output-schema`. All properties are required (arrays may be empty) so the schema also works in strict structured-output mode. T01 records whether strict mode accepts `$schema` and `pattern`; if it rejects them, the orchestrator deletes the `$schema` line and the `pattern` keyword (codex-task.ps1 -Stage run then validates task_id itself).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "status",
+    "summary",
+    "files_changed",
+    "tests",
+    "commands_run",
+    "deviations",
+    "open_questions",
+    "owner_actions_needed"
+  ],
+  "properties": {
+    "task_id": { "type": "string", "pattern": "^T[0-9]{2}(\\.[A-Z][0-9]?)?$" },
+    "status": { "type": "string", "enum": ["done", "partial", "blocked"] },
+    "summary": { "type": "string" },
+    "files_changed": { "type": "array", "items": { "type": "string" } },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "result"],
+        "properties": {
+          "name": { "type": "string" },
+          "result": { "type": "string", "enum": ["pass", "fail", "skipped"] }
+        }
+      }
+    },
+    "commands_run": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cmd", "exit_code"],
+        "properties": {
+          "cmd": { "type": "string" },
+          "exit_code": { "type": "integer" }
+        }
+      }
+    },
+    "deviations": { "type": "array", "items": { "type": "string" } },
+    "open_questions": { "type": "array", "items": { "type": "string" } },
+    "owner_actions_needed": { "type": "array", "items": { "type": "string" } }
+  }
+}

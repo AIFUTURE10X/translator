@@ -1,0 +1,279 @@
+{
+  "summary": "Recommendation: rebuild as one TypeScript monorepo (pnpm + Turborepo). The client is an Expo SDK 57 universal app (React Native 0.86, Expo Router) for iOS, Android and web. The backend is a Hono API on Vercel Pro (Fluid compute) with Neon Postgres, Drizzle, self-hosted Better Auth (with its Expo plugin), RevenueCat (app stores plus Stripe Web Billing), Cloudflare R2 for the audio cache, Upstash for rate limits, Inngest for jobs, and Sentry plus PostHog for errors, analytics and feature flags. All AI calls go through our own provider ports, built on Vercel AI SDK 7.\n\nDefault AI setup:\n- Translation: Gemini 3.1 Flash-Lite.\n- Tutor and explanations: Gemini 3.8 Flash.\n- Speech output: Gemini 3.8 Flash TTS. The cheaper Lite TTS model does not support Thai.\n- Speech input: Gemini 3.5 Transcribe (generally available, supports Thai).\n- Pronunciation scoring: Azure Pronunciation Assessment, which does support th-TH.\n- Conversation practice: a turn-based speech-to-text, LLM, text-to-speech chain. Gemini Live or gpt-realtime-mini would be a capped premium add-on.\n\nWhy Expo over the alternatives:\n- It gives real native audio: background playback, lock-screen controls and live microphone capture.\n- One RevenueCat SDK handles subscriptions on all three platforms.\n- EAS handles builds, store submission and over-the-air updates.\n- Codex has an official Expo plugin (`codex plugin add expo@openai-curated`), plus an MCP server and agent skills.\n- A PWA alone gets no App Store presence and is weak on iOS: limited background audio, and no standalone mode in the EU.\n- A Capacitor wrapper keeps web code but risks Apple rejection as a \"repackaged website\" under guideline 4.2.\n\nEstimated AI cost per active user per month:\n- **Free tier:** about $0.18 at 2026 prices, rising to about $0.26 when Google's introductory prices double on Jan 1, 2027. This assumes 150 translations, a few voice clips, 5 photos, 10 pronunciation checks and 5 conversation minutes.\n- **Typical paid user:** about $1.75 now, $2.64 from 2027. This assumes 900 translations, 15 minutes each of speech in and out, 200 pronunciation checks, 150 tutor messages and 60 conversation minutes. Against $8.49 net on iOS (Small Business Program) or about $9.33 net on web, the gross margin is 70–80%.\n- **Paid user at the proposed caps:** about $3.75 now, $5.70 from 2027.\n- **Live realtime voice:** $0.02–0.08 per minute, because each turn re-bills the conversation so far. It must be metered, as a Pro tier or credits.\n- **Lesson audio:** generated once and cached, so it adds no per-user cost. For 30 languages × 2,000 phrases × 2 voices it costs about $81 one-time (about $40 with batch pricing) and takes about 1 GB of storage.\n\nIssues in today's repo:\n- The `/api/translate/*` endpoints have no login and no rate limit, so anyone can run up the Gemini bill.\n- The models it uses are ageing out. `gemini-3.1-flash-tts-preview` is deprecated, and Google now limits 2.5 models to accounts that already used them.\n- The learning data model is Thai-only (a `thaiText` field) and lives in `localStorage`.\n\nLegal and commercial points:\n- Use only the paid Gemini tier. On the free tier Google uses what users send to improve its products.\n- Gemini API terms bar apps that are \"likely to be accessed\" by people under 18. This needs a legal check or a different provider.\n- US App Store link-outs to web checkout currently pay Apple 0%. The Supreme Court is reviewing that, so build web checkout behind a per-storefront switch.",
+  "findings": [
+    {
+      "title": "Current repo: open, billable API with ageing models and a Thai-only data model",
+      "detail": "C:\\Projects\\translator\\api\\translate\\text.ts, voice.ts, image.ts and tts.ts accept anonymous POSTs with no auth, rate limit, quota or origin check. PIN auth was removed in commit d2b76ae. Anyone who finds the URL can spend the owner's Gemini and Groq budget.\n\nOther issues:\n- Upstream error text is passed straight back to clients.\n- lib/translate.ts puts the Gemini key in the URL query string (`?key=`) rather than the x-goog-api-key header.\n- Speech is returned as inline base64 with no server-side audio cache.\n- Model defaults: gemini-2.5-flash (translation and vision), gemini-2.5-flash-preview-tts, gemini-3.1-flash-tts-preview (lib/tts-stream.ts), and Groq whisper-large-v3 for speech-to-text.\n- Learning data (public/learning.js, `thaiText` field, fixed intervals [1,3,7,14,30,60]) lives in localStorage. It is Thai-specific, is not synced, and can be evicted on iOS.\n\nThe rebuild needs a language-agnostic content schema: targetText, nativeText, romanization per script, audio refs, CEFR tags. Scheduling should use FSRS with an append-only review log that syncs to the server.",
+      "sources": [
+        "C:\\Projects\\translator\\api\\translate\\text.ts",
+        "C:\\Projects\\translator\\lib\\translate.ts",
+        "C:\\Projects\\translator\\lib\\tts-stream.ts",
+        "C:\\Projects\\translator\\public\\learning.js"
+      ]
+    },
+    {
+      "title": "Gemini model lifecycle and data terms affect the product directly",
+      "detail": "Model status:\n- gemini-3.1-flash-tts-preview is listed as Deprecated. The replacements are gemini-3.8-flash-tts and gemini-3.8-flash-lite-tts.\n- The deprecations page says Google is \"limiting access to the 2.5 models to users who have actively used them in the past\". For new projects it recommends 3.5 Flash-Lite or 3.8 Flash.\n\nPricing:\n- Gemini 3.6, 3.7 and 3.8 Flash have introductory prices ($0.75/$3.75 per 1M tokens; 3.8 Flash TTS at $0.00225 per 10 s of audio) until Dec 31, 2026.\n- Standard prices apply from Jan 1, 2027 and are 2x ($1.50/$7.50; TTS $0.0045 per 10 s). Budget on the 2027 numbers.\n\nTerms:\n- On free (unpaid) services Google uses submitted content to improve its products. Paid services do not. A commercial app must use a paid key.\n- The terms bar using the API in any app \"directed towards or likely to be accessed by individuals under the age of 18\". This matters for a language-learning app and needs a legal review, an 18+ rating or age gate, or a different provider or contract (for example Vertex AI on Google Cloud).",
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/deprecations",
+        "https://ai.google.dev/gemini-api/docs/pricing",
+        "https://ai.google.dev/gemini-api/docs/speech-generation",
+        "https://ai.google.dev/gemini-api/terms"
+      ]
+    },
+    {
+      "title": "Cross-platform approach: Expo universal app beats PWA-only and Capacitor for this product",
+      "detail": "**PWA only.** There are no store fees, but there is no App Store or Play presence either. On iOS, background audio is limited and there is no background sync. In the EU, iOS 17.4 removed standalone PWAs, so they open in Safari tabs without push. Storage eviction is a risk unless the persistent storage API is granted.\n\n**Vite or Next.js web app plus Capacitor 8.** This reuses web code. Capacitor 8 uses Swift Package Manager by default and handles Android edge-to-edge; 8.5 adopted UIScene. The risk is App Store guideline 4.2 (minimum functionality), the most common rejection for thin webview wrappers. Background audio and mic streaming still need native plugins.\n\n**Expo, recommended.**\n- Versions: SDK 57 (React Native 0.86, React 19.2). SDK 55 dropped the legacy architecture.\n- Audio: expo-audio covers iOS, Android and web, with background playback and recording, lock-screen controls, and AudioStream for live PCM mic capture. Web recording has MediaRecorder quirks. react-native-audio-api (Software Mansion's native Web Audio implementation) can handle streamed TTS chunks.\n- Web and landing page: Expo Router renders the same routes on web with static rendering.\n- Payments: RevenueCat's react-native-purchases runs on iOS, Android and web with shared entitlements.\n- Build and release: EAS gives build, submit and over-the-air updates.\n\n**Fit for AI-agent development.** Expo ships official agent support:\n- A Codex plugin: `codex plugin add expo@openai-curated` then `codex mcp login expo`.\n- An MCP server with live docs and EAS build history.\n- Expo Skills.\n- create-expo-app generates AGENTS.md.\n\nThe cost is a rewrite. The current front end is only about 2,700 lines of vanilla JS, so that is modest.",
+      "sources": [
+        "https://www.magicbell.com/blog/pwa-ios-limitations-safari-support-complete-guide",
+        "https://ionic.io/blog/announcing-capacitor-8",
+        "https://ionic.io/blog/capacitor-8-5-released",
+        "https://www.mobiloud.com/blog/app-store-review-guidelines-webview-wrapper/",
+        "https://expo.dev/changelog/sdk-57",
+        "https://expo.dev/changelog/sdk-55",
+        "https://docs.expo.dev/versions/latest/sdk/audio/",
+        "https://docs.expo.dev/agents/",
+        "https://docs.expo.dev/workflow/web/",
+        "https://github.com/software-mansion/react-native-audio-api"
+      ]
+    },
+    {
+      "title": "In-app purchase and anti-steering rules as of Sept 2026",
+      "detail": "**Apple, US storefront.** Since the May 2025 injunction, apps may link or button out to web checkout. Apple currently charges 0% on those purchases. Apple proposed 15%, 10% or 5% in August 2026 and Epic rejected it. The Supreme Court agreed to hear Apple's appeal, with oral argument from October 2026.\n\n**Apple, EU.** New terms take effect Oct 1, 2026, per payment path:\n- Apple in-app purchase: 26%, or 15% reduced.\n- Alternative in-app payment: 20%, or 10% reduced.\n- External link-out: 15%, or 10% reduced.\n- Distribution outside the App Store: 5% Core Technology Commission.\n\n**Apple, elsewhere.** Digital subscriptions sold in the app must use in-app purchase. The Small Business Program gives 15% to developers under $1M in proceeds.\n\n**Google Play, US.** After the Epic settlement (March 2026), Google allows alternative billing and external links. Auto-renewing subscriptions carry a 10% fee on the first $1M. Link-out one-time purchases are about 20–25%. Fee reporting starts Oct 1, 2026 and external-link download reporting by Dec 1, 2026.\n\n**Billing tools.**\n- RevenueCat is free until $2,500 in monthly tracked revenue, then 1%. Web Billing runs on Stripe.\n- Stripe Billing costs 0.7% on top of card fees.\n- Stripe Managed Payments (merchant of record, handles tax) adds 3.5%.\n\n**Other Apple rules.** Offering Google login requires an equivalent privacy-preserving login such as Sign in with Apple (guideline 4.8). Account deletion must be available in the app (5.1.1(v)).",
+      "sources": [
+        "https://appleinsider.com/articles/26/09/14/apple-standing-its-ground-in-epics-app-store-fee-suit",
+        "https://www.revenuecat.com/blog/growth/apple-anti-steering-ruling-monetization-strategy",
+        "https://www.apple.com/newsroom/2026/08/apple-announces-changes-for-apps-in-the-european-union/",
+        "https://developer.apple.com/app-store/small-business-program/",
+        "https://support.google.com/googleplay/android-developer/answer/15582165?hl=en",
+        "https://www.shopifreaks.com/google-starts-cutting-play-store-fees-to-a-flat-10-service-fee-on-the-first-1m-and-allows-external-payment-links-making-good-on-its-epic-games-settlement/",
+        "https://www.revenuecat.com/pricing/",
+        "https://www.revenuecat.com/docs/web/web-billing/overview",
+        "https://www.revenuecat.com/blog/engineering/build-a-single-expo-app-with-subscriptions-on-ios-android-and-web-using-revenuecat",
+        "https://support.stripe.com/questions/managed-payments-pricing",
+        "https://developer.apple.com/app-store/review/guidelines/"
+      ]
+    },
+    {
+      "title": "Auth options: self-hosted Better Auth on Neon is the best fit",
+      "detail": "**Better Auth, self-hosted inside our API.**\n- The @better-auth/expo plugin keeps sessions in secure storage and handles OAuth deep links for native and web.\n- A Drizzle adapter stores everything in our own Neon database.\n- The anonymous plugin lets users start as guests, then link a real account without losing progress (`onLinkAccount`).\n- No per-user fees.\n\n**Neon Managed Better Auth.**\n- Free up to 60k monthly active users on Neon's Free plan and 1M on Launch or Scale, and it branches with the database.\n- Its docs cover only Next.js, React/Vite and TanStack, not Expo.\n- It is pinned to Better Auth 1.4.18 and does not support custom plugins, hooks or options.\n- Available on AWS regions only.\n\n**Clerk.** Very good developer experience. Free up to 50k monthly retained users (since Feb 2026), then Pro at $20–25/month plus $0.02 per user. It adds vendor lock-in and another bill.\n\n**Supabase Auth.** 50k monthly active users free, Pro at $25 per project with 100k, but it pulls the data layer off Neon.",
+      "sources": [
+        "https://better-auth.com/docs/integrations/expo",
+        "https://better-auth.com/docs/plugins/anonymous",
+        "https://www.npmjs.com/package/@better-auth/expo",
+        "https://neon.com/docs/auth/overview",
+        "https://neon.com/pricing",
+        "https://clerk.com/pricing",
+        "https://uibakery.io/blog/supabase-pricing"
+      ]
+    },
+    {
+      "title": "Data, infrastructure and ops services with 2026 pricing",
+      "detail": "**Database: Neon.** Free: 100 CU-hours and 0.5 GB per project. Launch: $0.106 per CU-hour and $0.35 per GB-month, no monthly minimum. Branch per PR for previews.\n\n**ORM: Drizzle.** Around 7.4 KB, native Neon serverless driver, also runs on expo-sqlite for offline data. Downloads have overtaken Prisma. Prisma 7 is now TypeScript/WASM (about 1.6 MB) and still has edge caveats.\n\n**Hosting: Vercel.** The Hobby plan is non-commercial only, so a paid app needs Pro at $20 per seat. Fluid compute bills active CPU at $0.128/hour, and time spent waiting on AI calls is free, which suits streaming proxies. HTTP functions run 5 minutes by default, up to 13.\n\n**Rate limits: Upstash Redis.** Free: 500k commands/month. Then $0.20 per 100k.\n\n**Storage: Cloudflare R2.** $0.015 per GB-month with zero egress. Class A operations $4.50 per million, Class B $0.36 per million. Free: 10 GB.\n\n**Background jobs.** Inngest: 50k runs/month free, durable steps, works with Vercel. Trigger.dev: 1k runs free, or self-host.\n\n**Monitoring.** Sentry Developer plan: free, 5k errors. Team: $26/month.\n\n**Analytics and flags: PostHog.** Free each month: 1M events, 1M feature-flag requests, 5k web and 2.5k mobile session replays. Covers analytics, flags and experiments in one tool.\n\n**App builds: Expo EAS.** Free: 15 builds per platform per month and 1k over-the-air update users. Starter: $19/month.\n\n**UI translation (i18n).** i18next with expo-localization is the most conventional choice and the easiest for agents. Lingui or Paraglide give stronger compile-time or type safety.\n\n**Offline data.** expo-sqlite with Drizzle plus a simple event-sync endpoint. PowerSync or ElectricSQL only if real sync becomes necessary.",
+      "sources": [
+        "https://neon.com/pricing",
+        "https://makerkit.dev/blog/tutorials/drizzle-vs-prisma",
+        "https://vercel.com/docs/limits/fair-use-guidelines",
+        "https://vercel.com/docs/functions/usage-and-pricing",
+        "https://upstash.com/docs/redis/overall/pricing",
+        "https://nayankyada.com/blog/cloudflare-r2-pricing-2026-free-tier-limits-egress-costs-when-to-upgrade",
+        "https://www.buildmvpfast.com/blog/inngest-vs-trigger-dev-vs-bullmq-background-jobs-nextjs-2026",
+        "https://last9.io/blog/sentry-pricing/",
+        "https://flexprice.io/blog/posthog-pricing-guide",
+        "https://docs.expo.dev/billing/plans/",
+        "https://simplelocalize.io/blog/posts/the-most-popular-react-localization-libraries/",
+        "https://reactnativerelay.com/article/building-offline-first-react-native-apps-2026-expo-sqlite-drizzle-orm-sync-strategies"
+      ]
+    },
+    {
+      "title": "Translation LLM pricing (official pages, Sept 2026)",
+      "detail": "Prices are per 1M tokens, input / output.\n\n**Google Gemini**\n\n| Model | Price | Note |\n|---|---|---|\n| 3.1 Flash-Lite | $0.25 / $1.50 | Audio input $0.50 |\n| 3.5 Flash-Lite | $0.30 / $2.50 | |\n| 3.8 Flash | $0.75 / $3.75 | $1.50 / $7.50 from Jan 1, 2027 |\n| 3.5 Flash | $1.50 / $9.00 | |\n| 2.5 Flash | $0.30 / $2.50 | Access limited to prior users |\n| 2.5 Flash-Lite | $0.10 / $0.40 | Access limited to prior users |\n\nGemini extras:\n- Batch pricing is 50% off.\n- Cached input costs about 10% of the normal input price.\n- Thinking tokens bill at the output rate, so set a low thinking level for translation.\n\n**OpenAI**\n\n| Model | Price | Note |\n|---|---|---|\n| gpt-6-luna | $0.10 / $0.50 | Released Sept 22, 2026 |\n| gpt-5.6-luna | $0.20 / $1.20 | |\n| gpt-5.4-nano | $0.20 / $1.25 | |\n| gpt-5.4-mini | $0.75 / $4.50 | |\n| gpt-5-mini | $0.25 / $2.00 | |\n\n**Anthropic**\n\n| Model | Price | Note |\n|---|---|---|\n| Claude Haiku 4.5 | $1 / $5 | Cheapest current Claude; cache hit $0.10, batch 50% off |\n| Claude Sonnet 5 | $2 / $10 | |\n\n**Cost per call and model choice.** A typical translation call is about 350 input and 150 output tokens. On 3.1 Flash-Lite that is about $0.0003. A new vendor-neutral benchmark for Thai translation was not found, so run our own evaluation set: Thai and other target pairs, scored with chrF plus an LLM judge plus native-speaker spot checks. Use it to pick between Gemini Flash-Lite and gpt-6-luna as default and fallback.",
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/pricing",
+        "https://developers.openai.com/api/docs/pricing",
+        "https://artificialanalysis.ai/models/releases/gpt-6-luna",
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://www.cloudzero.com/blog/gemini-pricing/"
+      ]
+    },
+    {
+      "title": "TTS options and Thai voice coverage",
+      "detail": "**Gemini 3.8 Flash TTS**\n- Over 130 languages including Thai.\n- $0.00225 per 10 s of audio (about $0.0135/min) until Dec 31, 2026, then $0.027/min. Text input $0.50 per 1M.\n- Supports streaming (raw 16-bit PCM). Unary requests return WAV.\n- 30 curated voices plus custom voice design.\n\n**Gemini 3.8 Flash-Lite TTS**\n- About $0.009/min at the introductory price.\n- Does NOT support Thai, so it is only an option for other languages.\n\n**Deprecated Gemini TTS models.** gemini-3.1-flash-tts-preview ($20 per 1M audio tokens, currently used for streaming) and 2.5 Pro TTS.\n\n**OpenAI gpt-4o-mini-tts.** $0.60 per 1M text tokens in, $12 per 1M audio tokens out.\n\n**Azure Neural TTS**\n- About $16 per 1M characters; Neural HD about $22 per 1M.\n- 0.5M characters free each month.\n- Thai voices include th-TH-PremwadeeNeural, NiwatNeural and Achara.\n\n**ElevenLabs API**\n- Flash/Turbo: $0.04 per 1K characters.\n- v3: $0.08 per 1K characters (70+ languages).\n- v4: 90+ languages, on promotion until Oct 12.\n- Thai reportedly supported on v3 and Flash v2.5 (third-party source).\n\n**Thai quality.** No authoritative Thai quality comparison exists. Arena results put Gemini 3.8 Flash TTS ahead of ElevenLabs v3 overall. Run a blind native-speaker test (Gemini 3.8 Flash TTS vs Azure Premwadee/Niwat vs ElevenLabs v3 vs gpt-4o-mini-tts) before locking a provider for each language.",
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/speech-generation",
+        "https://ai.google.dev/gemini-api/docs/pricing",
+        "https://developers.openai.com/api/docs/pricing",
+        "https://texttolab.com/blog/azure-text-to-speech-pricing",
+        "https://json2video.com/ai-voices/azure/languages/thai/",
+        "https://elevenlabs.io/pricing/api",
+        "https://deepgram.com/learn/elevenlabs-languages-vs-accents-support",
+        "https://www.orcarouter.ai/blog/gemini-3-8-tts-vs-elevenlabs"
+      ]
+    },
+    {
+      "title": "STT options",
+      "detail": "**Gemini 3.5 Transcribe**\n- Generally available (updated Aug 2026). 85+ languages including th-TH.\n- Language auto-detection with code-switching, custom vocabulary of up to 1,000 terms.\n- Pre-recorded audio: about $0.005/min ($2 per 1M audio tokens, roughly $0.003/min of input). Live streaming: about $0.009/min.\n- Reported error rate on the FLEURS multilingual benchmark: 5.04% (batch).\n\n**Other providers**\n- OpenAI gpt-4o-transcribe: $0.006/min. gpt-4o-mini-transcribe: $0.003/min. A Qwen technical report gives GPT-4o-Transcribe a 10.4% average error rate on FLEURS and shows larger gaps on tonal languages such as Thai.\n- Deepgram Nova-3: $0.0043/min pre-recorded, $0.0077/min streaming ($0.0048 promo). Multilingual: $0.0092/min. The Thai monolingual model is reportedly available.\n- Groq whisper-large-v3-turbo: $0.04 per hour, the cheapest, and good as a fallback. The current repo uses the full whisper-large-v3.\n- ElevenLabs Scribe v2: $0.22 per hour.\n\nRecommendation: Gemini 3.5 Transcribe as primary, and gpt-4o-mini-transcribe or Groq turbo as fallback, all behind one Transcriber interface.",
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-transcribe",
+        "https://wavespeed.ai/blog/cost-and-billing/gemini-3-5-transcribe-pricing/",
+        "https://www.kdnuggets.com/gemini-3-5-transcribe-vs-openais-gpt-transcribe",
+        "https://arxiv.org/pdf/2604.15804",
+        "https://developers.openai.com/api/docs/pricing",
+        "https://deepgram.com/pricing",
+        "https://convertaudiototext.com/blog/deepgram-nova-3-explained",
+        "https://console.groq.com/docs/model/whisper-large-v3-turbo",
+        "https://elevenlabs.io/pricing/api"
+      ]
+    },
+    {
+      "title": "Pronunciation assessment: Azure supports Thai",
+      "detail": "**Azure Speech Pronunciation Assessment**\n- Supported locales (the source table, 33–34 entries): ar-EG, ar-SA, ca-ES, zh-HK, zh-CN, zh-TW, da-DK, nl-NL, en-AU, en-CA, en-IN, en-GB, en-US, fi-FI, fr-CA, fr-FR, de-DE, hi-IN, it-IT, ja-JP, ko-KR, ms-MY, nb-NO, pl-PL, pt-BR, pt-PT, ru-RU, es-MX, es-ES, sv-SE, ta-IN, **th-TH** and vi-VN.\n- Scores are given per phoneme, syllable, word and whole utterance, with optional prosody scoring.\n- Clips over 30 s need continuous mode.\n- Not available in the Go SDK.\n- Cost: real-time transcription with pronunciation assessment is quoted at about $1.32 per audio hour (about $0.0015 per 4 s attempt), billed by the second for short clips. The free tier gives 5 audio hours of speech-to-text per month. Confirm these in the Azure calculator.\n\n**Alternatives**\n- SpeechSuper: 8 languages, no Thai. $0.004–0.008 per assessment, $20/month minimum.\n- Speechace: $40–125/month plans.\n\n**Suggested design.** Azure scores the attempt, then an LLM (Gemini 3.8 Flash) turns the scores into friendly coaching, such as tone and vowel-length tips for Thai. For languages Azure does not cover, fall back to transcribe-and-compare plus LLM audio feedback, labelled as \"beta\" scoring.",
+      "sources": [
+        "https://raw.githubusercontent.com/MicrosoftDocs/azure-ai-docs/main/articles/ai-services/speech-service/includes/language-support/pronunciation-assessment.md",
+        "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/how-to-pronunciation-assessment",
+        "https://learn.microsoft.com/en-us/answers/questions/5608069/pricing-and-usage-of-pronunciation-assessment-feat",
+        "https://azure.microsoft.com/en-us/pricing/details/speech/",
+        "https://www.speechsuper.com/",
+        "https://www.speechace.com/api-plans/"
+      ]
+    },
+    {
+      "title": "Realtime voice conversation: powerful but the main cost risk",
+      "detail": "**Gemini 3.8 Live and 3.1 Flash Live**\n- Audio input $3 per 1M tokens (about $0.005/min). Audio output $12 per 1M (about $0.018/min).\n- Previous turns are re-billed on every new turn, so cost grows with session length. Use contextWindowCompression, for example a 25k-token trigger and an 8k sliding window.\n- Audio-only sessions are capped at 15 minutes without compression.\n- The phone or browser connects directly using short-lived ephemeral tokens, so API keys are never exposed.\n\n**Gemini 3.5 Live Translate.** About $0.037/min for speech-to-speech interpreting, which fits a two-person conversation mode.\n\n**OpenAI realtime models**\n- gpt-realtime-2.1-mini: $10 per 1M audio tokens in, $20 per 1M out. A user minute is about 600 tokens, an assistant minute about 1,200. That works out to about $0.02–0.05/min with caching.\n- gpt-realtime-2.1: $32 in / $64 out per 1M.\n\n**Turn-based pipeline (speech-to-text, then Flash-Lite with cached context, then TTS).** About $0.011/min at 2026 prices and $0.017/min from 2027. Latency is higher, but learners can see the transcript, romanization and corrections, which suits teaching.\n\nRecommendation: use the turn-based pipeline for roleplay lessons. Offer native realtime only in a premium tier, with per-user minute caps.",
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/pricing",
+        "https://ai.google.dev/gemini-api/docs/live-api/best-practices",
+        "https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens",
+        "https://developers.openai.com/api/docs/pricing",
+        "https://www.forasoft.com/blog/article/openai-realtime-api-pricing",
+        "https://hackernoon.com/openai-realtime-api-pricing-in-2026-real-world-data-from-4000-measured-sessions"
+      ]
+    },
+    {
+      "title": "Caching strategy makes lesson audio almost free",
+      "detail": "1. **Fixed lesson content.**\n   - Generate audio ahead of time with the Batch API (50% off). Store it in R2 under a key that is a hash of provider, model, voice, locale, speed and normalized text.\n   - Serve it from a CDN domain with no egress cost, and let clients keep it (expo-file-system; Cache Storage on web) for offline use.\n   - Example: 30 languages × 2,000 phrases × 2 voices × 3 s = 6,000 minutes. That is about $81 at the 3.8 Flash TTS introductory rate, about $40 with batch pricing, and about 1 GB of Opus audio, roughly $0.015/month in storage.\n2. **Translator audio.** Cache TTS for dynamic text under the same content-based key. Common phrases repeat across users, so the hit rate grows with scale.\n3. **Translations.** Store results in Postgres or Redis keyed on (normalized text, source language, target language, model version) with a TTL.\n4. **LLM prompts.** Put static instructions and course context first, so Gemini's implicit caching and OpenAI or Anthropic prompt caching apply (about 90% off cached input).\n5. **Realtime sessions.** Cap the context window and session length.\n6. **Content delivery.** Publish lesson packs as versioned, immutable JSON plus an audio manifest, so apps download them once.",
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/pricing",
+        "https://nayankyada.com/blog/cloudflare-r2-pricing-2026-free-tier-limits-egress-costs-when-to-upgrade",
+        "https://platform.claude.com/docs/en/about-claude/pricing"
+      ]
+    },
+    {
+      "title": "Unit economics: AI cost per active user per month (modelled)",
+      "detail": "**Model inputs**\n\nTranslation (Gemini 3.1 Flash-Lite): 350 input + 150 output tokens per call, about $0.00031 each.\n\nTutor (Gemini 3.8 Flash): 500 new + 2,000 cached input tokens + 350 output per message.\n\nTTS (Gemini 3.8 Flash TTS): $0.0135/min until Dec 31, 2026; $0.027/min from 2027.\n\nSpeech-to-text: Gemini 3.5 Transcribe at $0.005/min.\n\nPronunciation checks: Azure, $1.32/hr, 4 s per attempt.\n\nPhotos (Flash-Lite): 1,500 input + 300 output tokens.\n\nConversation: turn-based at about $0.011–0.017/min; realtime at $0.05/min.\n\nFigures below show 2026 intro prices, then 2027 standard prices.\n\n**Free tier: about $0.18, then $0.26**\n\nIncludes 150 translations, 2.5 min of fresh TTS, 2 min speech-to-text, 5 photos, 10 pronunciation checks, 10 tutor messages and 5 conversation minutes. Cached lessons cost about $0.\n\nAt 10k free users that is about $1.8k–2.6k/month.\n\n**Plus, typical user: about $1.75, then $2.64**\n\nIncludes 900 translations, 15 min TTS, 15 min speech-to-text, 40 photos, 200 pronunciation checks, 150 tutor messages and 60 conversation minutes.\n\n- Adding 30 realtime minutes brings it to about $3.25, then $4.14.\n- At Plus caps (2,000 translations, 45/45 min, 100 photos, 400 checks, 400 tutor messages, 90 conversation min): about $3.75, then $5.70.\n\n**Pro at heavy caps: about $13, then $17**\n\nIncludes 3,000 translations, 60/60 min, 150 photos, 600 checks, 600 tutor messages, 300 conversation min and 120 realtime min. Realtime and conversation are about 60% of this. Price Pro at $19.99–24.99, or sell minutes as credits.\n\n**Revenue per user**\n\nAt $9.99/month:\n- iOS (Small Business Program): $8.49 net.\n- Web (Stripe 2.9% + $0.30 + Billing 0.7%): about $9.33 net.\n\nAn annual plan at $59.99 is $5.00/month, or $4.25 net on iOS.\n\nTypical gross margin on AI costs: 70–80%.\n\n**Fixed platform costs at launch: about $25–100/month**\n- Vercel Pro $20\n- Neon $5–20\n- EAS $0–19\n- Sentry $0–26\n- Upstash $0–10\n- R2, PostHog, Inngest and RevenueCat: about $0 at launch\n- Plus Apple $99/year and Google $25 one-time.",
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/pricing",
+        "https://developers.openai.com/api/docs/pricing",
+        "https://developer.apple.com/app-store/small-business-program/",
+        "https://www.revenuecat.com/pricing/",
+        "https://flexprice.io/blog/stripe-pricing-breakdown-2026"
+      ]
+    },
+    {
+      "title": "Provider abstraction: AI SDK 7 behind our own ports, optionally via AI Gateway",
+      "detail": "Vercel AI SDK 7 (June 25, 2026) made generateSpeech, transcribe, SpeechResult and TranscriptionResult stable exports alongside generateText and generateObject. Its realtime WebSocket sessions (OpenAI, Google, xAI) are experimental, and it has OpenTelemetry tracing built in. Vercel AI Gateway charges no markup, including with your own keys, falls back across providers automatically, and logs cost and latency for every request.\n\nProposed `packages/ai`:\n\n**Interfaces:** Translator, TutorLLM, SpeechSynth, Transcriber, PronunciationScorer, VisionOCR and ConversationSession. Each has Zod input and output schemas.\n\n**Adapters:** Gemini, OpenAI, Azure Speech, ElevenLabs and Groq, built on AI SDK 7 where it supports the call. Azure pronunciation scoring and Gemini ephemeral tokens need a direct SDK or REST.\n\n**Model registry:** a Postgres table plus PostHog feature flags, keyed by (capability, language, tier). It stores the model, voice, parameters, price per unit and a fallback chain.\n\n**Middleware:** timeouts, retries, circuit breaker, and a per-call cost ledger (an `ai_calls` table).\n\n**Evaluation:** a harness runs golden sets for each language and capability in CI. Switching models should be a config change backed by evaluation results, not a code change.",
+      "sources": [
+        "https://vercel.com/changelog/ai-sdk-7",
+        "https://ai-sdk.dev/docs/ai-sdk-core/speech",
+        "https://vercel.com/docs/ai-gateway",
+        "https://vercel.com/docs/ai-gateway/pricing",
+        "https://vercel.com/docs/ai-gateway/authentication-and-byok/byok"
+      ]
+    },
+    {
+      "title": "Abuse protection and quotas",
+      "detail": "**Rate limits and quotas**\n- Upstash @upstash/ratelimit, per IP and device for guests and per user for signed-in accounts, applied in Hono middleware before any provider call.\n- Monthly quotas enforced from a Postgres usage ledger and entitlements synced from RevenueCat webhooks.\n\n**Hard input caps:** text length, audio seconds and image size.\n\n**Spend controls**\n- A daily spend circuit-breaker per provider, driven by the cost ledger, with provider-side budget alerts.\n- Short-lived signed tokens for realtime sessions (Gemini ephemeral tokens give 1 minute to start a session and 30 minutes of use).\n- Cloudflare Turnstile on anonymous web usage.\n\n**Error handling.** Never echo upstream error bodies to clients. Send them to Sentry instead.",
+      "sources": [
+        "https://upstash.com/docs/redis/overall/pricing",
+        "https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens",
+        "https://www.revenuecat.com/docs/web/web-billing/overview"
+      ]
+    },
+    {
+      "title": "Making the codebase Codex-friendly",
+      "detail": "**What Codex needs to work well.** Codex performs best with durable AGENTS.md instructions that list exact commands, since it defaults to npm unless told to use pnpm. It also needs tests that define \"done\" and MCP servers for live docs.\n\n**Expo support.** Expo generates AGENTS.md and ships a curated Codex plugin, MCP server and skills.\n\n**Conventions to adopt**\n- TypeScript strict mode, with Zod at every boundary.\n- Hono RPC typed client, so API types flow end to end.\n- Drizzle schema as the source of truth.\n\n**Tests**\n- Vitest for unit tests.\n- MSW-recorded provider fixtures, so tests never hit paid APIs.\n- Maestro for mobile end-to-end tests (runs in EAS Workflows).\n- Playwright for web.\n- The AI evaluation harness for quality.\n\n**Environments.** A Neon branch per PR.\n\n**Task size.** Keep Codex tasks small and vertical: one package or feature, with acceptance tests written first.",
+      "sources": [
+        "https://developers.openai.com/codex/learn/best-practices",
+        "https://docs.expo.dev/agents/",
+        "https://docs.expo.dev/mcp/",
+        "https://github.com/expo/skills",
+        "https://thepromptshelf.dev/blog/agents-md-codex-setup-guide-2026/"
+      ]
+    }
+  ],
+  "feature_ideas": [
+    {
+      "name": "Universal course engine (any language pair)",
+      "description": "A language-agnostic content model: course → unit → lesson → item, with target text, native text, script-aware romanization, audio references, CEFR level and tags. An Inngest pipeline drafts content with an LLM, a human reviewer approves it in an admin view, and it is published as versioned offline packs with pre-generated cached audio. The existing Thai packs are the first course.",
+      "why_it_matters": "This is what turns a Thai app into a multi-language product. Cached audio makes lessons almost free to serve, so the free tier stays cheap. Each new language opens a new market and new keywords for app-store search.",
+      "effort": "L"
+    },
+    {
+      "name": "Pronunciation coach with tone and phoneme heatmap",
+      "description": "The user records a phrase. Azure Pronunciation Assessment (supports th-TH and 30+ other locales) scores accuracy, fluency, completeness and prosody at phoneme and syllable level. The UI colours each syllable, replays the native audio next to the user's attempt, and shows LLM coaching tips such as Thai tone and vowel-length hints. Languages Azure does not cover fall back to transcribe-and-compare.",
+      "why_it_matters": "Speaking is where learners get stuck and where competitors look weakest for Thai. Visible, measurable progress drives retention and is a clear reason to pay.",
+      "effort": "M"
+    },
+    {
+      "name": "Translate → Learn loop",
+      "description": "Any translation (text, voice or camera) can be saved to a personal deck in one tap. The app automatically generates example sentences, cloze cards, romanization and cached audio, so real-life phrases turn straight into spaced-repetition reviews.",
+      "why_it_matters": "It links the utility use case (translator, used daily) to the learning use case (subscription). That raises daily use and conversion from free to paid.",
+      "effort": "M"
+    },
+    {
+      "name": "Roleplay conversations (turn-based, plus premium Live)",
+      "description": "Scenario roleplays such as ordering street food, a taxi or a pharmacy visit. They run on the turn-based pipeline: speech-to-text, Flash-Lite, TTS. Transcripts, romanization and inline corrections are shown, with hint buttons. The Pro tier adds a low-latency Live mode on Gemini Live or gpt-realtime-mini, with minute caps and credits.",
+      "why_it_matters": "This is the most interactive experience and the flagship paid feature. The turn-based version costs about $0.011–0.017/min, so it fits within Plus. Live mode is the upsell to Pro.",
+      "effort": "L"
+    },
+    {
+      "name": "FSRS spaced repetition with streaks and reminders",
+      "description": "Replace the fixed intervals with FSRS scheduling. Reviews are stored as an append-only log in expo-sqlite and synced to Postgres. Add a daily goal, streaks with a streak freeze, XP, and push reminders timed from the review queue.",
+      "why_it_matters": "Proven retention mechanics. Server-side sync keeps progress when users switch devices and removes the risk of localStorage being wiped.",
+      "effort": "M"
+    },
+    {
+      "name": "Two-way conversation interpreter mode",
+      "description": "A split-screen, face-to-face mode where each side speaks their own language and hears the translation. It runs turn-based by default, or on Gemini 3.5 Live Translate (about $0.037/min) as a premium option. It shows phrase cards both parties can read.",
+      "why_it_matters": "A travel feature people talk about and share. It strengthens the translator side and makes a good hero demo for the landing page and App Store screenshots.",
+      "effort": "M"
+    },
+    {
+      "name": "Camera menu and sign translation with tap-to-learn",
+      "description": "Point the camera at a menu or sign. Translated text overlays the original. Tapping a word gives its meaning, audio and an \"add to deck\" button. Recent photos are kept briefly for a later review lesson.",
+      "why_it_matters": "A daily-use hook for travellers and expats that feeds new words into learning. It is cheap to run, about $0.001 per image on Flash-Lite.",
+      "effort": "M"
+    },
+    {
+      "name": "Script trainer for non-Latin alphabets",
+      "description": "Interactive lessons for Thai consonant classes, tone marks and vowels (and later kana, hangul and Devanagari). Includes tracing on screen, audio minimal pairs and games for reading tone rules.",
+      "why_it_matters": "Reading the script is a common reason learners quit Thai, Japanese or Korean. A dedicated, polished trainer sets the app apart and suits bite-sized daily sessions.",
+      "effort": "L"
+    },
+    {
+      "name": "Teacher / classroom mode",
+      "description": "Teachers create a class, assign decks and roleplays, set a pronunciation target, and see progress dashboards. Students join with a code. Sold as seat-based plans via web checkout.",
+      "why_it_matters": "Adds a B2B and tutor revenue stream with higher order values and lower churn, and fits the owner's wish to \"teach\" languages. Check the Gemini under-18 restriction before targeting schools.",
+      "effort": "XL"
+    },
+    {
+      "name": "Adaptive placement and AI micro-lessons",
+      "description": "A 3-minute placement test combining listening, reading and speaking. After that, a daily 5-minute micro-lesson is generated from the user's weak items and saved phrases. It uses Gemini 3.8 Flash with cached course context and is limited by quota.",
+      "why_it_matters": "Personalization lifts completion and retention, and lets the free tier show value quickly at controlled cost.",
+      "effort": "M"
+    }
+  ],
+  "recommendations": [
+    "Adopt one stack:\n- pnpm + Turborepo monorepo with these parts: apps/mobile (Expo SDK 57 + Expo Router, targeting iOS, Android and web), apps/api (Hono on Vercel Pro with Fluid compute), apps/site (landing page later, Astro or Next.js), packages/core (Zod schemas, FSRS, content model), packages/db (Drizzle and migrations for Neon), packages/ai (provider interfaces and adapters on AI SDK 7), packages/ui, packages/i18n (i18next + expo-localization).\n- Services: Better Auth (Drizzle adapter, Expo plugin, anonymous guests, email OTP, Google and Apple sign-in, in-app account deletion), RevenueCat (react-native-purchases on all platforms plus Stripe Web Billing), Cloudflare R2, Upstash rate limiting, Inngest, Sentry and PostHog.",
+    "Default AI routing, stored in a model registry with fallbacks:\n- Translation: Gemini 3.1 Flash-Lite, with gpt-6-luna as fallback.\n- Tutor and explanations: Gemini 3.8 Flash with a low thinking level.\n- TTS: Gemini 3.8 Flash TTS, with Azure Neural (Thai voices Premwadee and Niwat) or gpt-4o-mini-tts as fallback. Never use 3.8 Flash-Lite TTS for Thai.\n- Speech-to-text: Gemini 3.5 Transcribe, with gpt-4o-mini-transcribe or Groq whisper-large-v3-turbo as fallback.\n- Pronunciation: Azure Pronunciation Assessment plus LLM coaching.\n- Conversation: turn-based pipeline by default; Gemini 3.8 Live or gpt-realtime-2.1-mini only in Pro, with caps.\n- Use paid API tiers only.",
+    "Before handing work to Codex, run a one-week spike and evaluation phase:\n1. Blind Thai TTS test with native speakers, covering Gemini 3.8 Flash TTS, Azure, ElevenLabs v3/v4 and OpenAI.\n2. Speech-to-text and translation golden sets for Thai plus the next 3–5 launch languages.\n3. Azure th-TH pronunciation assessment prototype.\n4. Streaming PCM playback on iOS and Android with react-native-audio-api or expo-audio.\n5. RevenueCat sandbox purchase on iOS, Android and web.\n6. Better Auth with Expo deep-link OAuth on a device.",
+    "Sequence the Codex build as small tasks, each with acceptance tests written first:\n1. Monorepo scaffold with AGENTS.md (exact pnpm, test, lint and typecheck commands), CI, and the Expo Codex plugin and MCP.\n2. Core schemas and FSRS.\n3. Database and migrations.\n4. Auth and account deletion.\n5. AI interfaces and adapters, with MSW fixtures and the cost ledger.\n6. Rate limiting and quotas.\n7. Translator screens (text, voice, camera) with cached audio.\n8. Course engine and lesson player.\n9. Pronunciation coach.\n10. Roleplays.\n11. Payments and entitlements.\n12. Observability and feature flags.\n13. Maestro and Playwright end-to-end tests.\n14. EAS submit.",
+    "Price for margin, not for cost:\n- Free: cached lessons, about 5 translations/day, limited voice and photo use, a 3–5 minute roleplay taster.\n- Plus: $9.99/month or $59.99/year, with fair-use caps.\n- Pro: $19.99–24.99, with Live minutes and a larger conversation allowance, or sell minute credits.\n- Model the numbers at 2027 standard prices, because Gemini 3.x Flash prices double on Jan 1, 2027.",
+    "Payments strategy:\n- Use Apple and Google in-app purchase everywhere (join the Apple Small Business Program for 15%) and RevenueCat Web Billing on web.\n- Put the US iOS link-out to web checkout behind a per-storefront feature flag. It is 0% today, but the Supreme Court is reviewing it from Oct 2026.\n- Enable EU and Google external-offer programs only after comparing the new Oct 2026 fee tables.",
+    "Treat the Gemini API terms as a launch blocker to clear: no use in apps \"likely to be accessed\" by under-18s. Options are an 18+ age gate and store age rating, legal review, or a different provider or contract for any teen or school audience. Also publish a privacy policy that covers voice recordings and AI processors.",
+    "Design caching from day one:\n- Content-addressed audio keys in R2 (hash of provider, model, voice, locale, speed and text).\n- Batch pre-generation of all lesson audio (about $40–81 for 30 languages × 2,000 phrases × 2 voices).\n- A translation memo table.\n- Prompt layout that benefits from provider caching.\n- Gemini Live contextWindowCompression and session caps.",
+    "Build in cost and abuse controls before any public launch:\n- Per-user and per-IP rate limits.\n- A monthly quota ledger checked against RevenueCat entitlements.\n- Caps on input size and audio length.\n- A daily spend circuit-breaker per provider.\n- Short-lived tokens for realtime sessions.\n- Turnstile for anonymous web use.\n- Scrubbed errors.\n\nThe current production app has none of these (open /api/translate/* endpoints). The owner should consider at least a temporary rate limit or kill switch on the live deployment while the rebuild is underway.",
+    "Migrate the model IDs regardless of the rebuild. gemini-3.1-flash-tts-preview is deprecated, and access to the 2.5 models is restricted to accounts that already used them. Move to gemini-3.8-flash-tts and 3.x Flash or Flash-Lite, and pass the API key in the x-goog-api-key header instead of the URL.",
+    "Plan fixed platform costs of about $25–100/month at launch (Vercel Pro is required because Hobby is non-commercial), plus Apple $99/year and Google $25 one-time. Watch the provider-price lines in the cost ledger weekly, with a PostHog dashboard and alerts."
+  ]
+}

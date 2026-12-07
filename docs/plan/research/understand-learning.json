@@ -1,0 +1,173 @@
+{
+  "summary": "The learning module (C:\\Projects\\translator\\public\\learning.js, the Learn view in public/index.html:266-322 and its script at 742-1033, tests in test/learning.test.cjs) is a Thai travel phrasebook with basic self-graded flashcards. It has no dedicated backend. The only server call it makes is /api/translate/tts for card audio, and server.cjs has no learning routes. Content is 8 hardcoded packs with 121 unique Thai phrases (learning.js:11-189). Each item has thaiText, meaningText (English), phonetic and tag. When a pack is added, its items are copied into the user's card records, and those records are stored as one JSON array in localStorage under \"thai_learning_cards_v1\" (index.html:338,751). The only exercise is a binary Forgot/Know-it flashcard that shows the English meaning and reveals the Thai. Scheduling uses a fixed ladder of 1/3/7/14/30/60 days (learning.js:10,353-388). The code is well factored and testable, but Thai is built into names, fields, logic and UI, and running it in node confirmed several real bugs: wrong scheduling after a forgotten card, wrong-language audio saved on reverse-direction cards, and localStorage overflow from base64 WAV audio. As teaching material it is useful for a tourist's first week, not a language course, and the current structure cannot carry many languages or teacher-made content without a rebuild of the content model and the storage layer.",
+  "features": [
+    {
+      "name": "Built-in phrase packs",
+      "description": "8 packs hardcoded in learning.js:11-189. survival-thai has 16 items; everyday-thai-1, food-drinks-1, transport-taxi-1, hotel-stay-1, health-emergency-1, shopping-market-1 and social-basics-1 have 15 each, for 121 in total. Each item is {thaiText, meaningText (English), phonetic, tag}. No Thai string appears twice across packs. Items per category tag: Food 21, Shopping 21, Hotel 16, Transport 15, Emergency 12, Basics 11, Social 9, Travel 7, Health 6, Time 3. Several packs are one category (Food 15/15, Transport, Hotel, Shopping), so a category and a pack are effectively the same thing. The UI shows 'x/y cards added' with an 'Add N' / 'Add Missing N' button (index.html:952-982; getPackSummaries at learning.js:323-339).",
+      "quality": "rough"
+    },
+    {
+      "name": "Save from translator to deck",
+      "description": "'+ Save to Learn' and 'Save Favorite' in the translate view (index.html:254-255,767-786) call createCardFromTranslation (learning.js:213-251). It works only when Thai is the source or the target (222-232); otherwise it shows 'Thai must be the source or target language.' The category comes from the inferTag regex (204-211). Duplicates are merged by upsertCard, which compares normalized text (278-302). This translate-then-save loop is the module's strongest product idea.",
+      "quality": "rough"
+    },
+    {
+      "name": "Flashcard daily review",
+      "description": "Shows one due card at a time for the selected category (index.html:823-852). The prompt is the meaning (English). 'Show Thai' reveals the Thai text, phonetic and a Play button, then the learner self-grades with 'Forgot' or 'Know it' (index.html:295-310,656-665,930-937). Only one direction (meaning to Thai) and one exercise type exist. There is no session summary, daily goal, streak, audio autoplay or keyboard shortcuts.",
+      "quality": "rough"
+    },
+    {
+      "name": "Spaced repetition scheduler",
+      "description": "reviewCard (learning.js:357-388) moves up a fixed ladder INTERVALS=[1,3,7,14,30,60] days, indexed by the cumulative knownCount. 'Forgot' makes the card due again in 10 minutes (FORGOT_DELAY_MS, line 9) but does not reset knownCount. Due times are exact milliseconds, not calendar days. There is no ease factor, no grading beyond pass/fail, and no limit on new cards per day.",
+      "quality": "rough"
+    },
+    {
+      "name": "Card audio",
+      "description": "playLearningCard (index.html:993-1026) plays card.audioBase64 if it exists. Otherwise it streams Gemini TTS through /api/translate/tts (requestSpeechAudio, 1098-1140) and saves the result on the card as a base64 WAV (Learning.updateCardAudio, learning.js:390-403). In file:// mode, or when TTS fails, it falls back to browser speechSynthesis hardcoded to th-TH (index.html:1170-1201).",
+      "quality": "rough"
+    },
+    {
+      "name": "Category filter",
+      "description": "A <details> dropdown grid (index.html:280-287,804-821) built by getAvailableCategories (learning.js:424-431), which merges the tags on saved cards with the tags in the pack definitions and adds a synthetic 'Favorites' entry. The selected category filters the stats, the due queue and the saved-card list (433-438).",
+      "quality": "rough"
+    },
+    {
+      "name": "Stats and due badge",
+      "description": "Four counters: Total, Due, Learning (reviewed and knownCount<4) and Mastered (knownCount>=4) (learning.js:440-449; index.html:268-273,788-802). The due count also appears as a badge on the Learn tab.",
+      "quality": "rough"
+    },
+    {
+      "name": "Saved phrases list, remove, reset",
+      "description": "Lists every card in the current filter with Thai text, meaning, phonetic, a Favorite mark, a tag chip, and Play/Remove buttons (index.html:854-928). Remove has no confirmation or undo (1028-1033). 'Reset Learn' asks for confirmation, then wipes all cards and progress (984-991). Cards cannot be edited.",
+      "quality": "solid"
+    },
+    {
+      "name": "Persistence",
+      "description": "The whole card array, including base64 WAV audio, is written to localStorage on every change (index.html:742-753). There are no accounts, no sync, no export/import and no backup. The write is not wrapped in try/catch.",
+      "quality": "broken"
+    },
+    {
+      "name": "Learning unit tests",
+      "description": "test/learning.test.cjs has 17 node:test cases for the pure functions: card creation, upsert, favorites, due sorting, scheduling, packs, categories and audio update. test/streaming-ui.test.cjs and test/translation-speed.test.cjs run the real page script in a vm harness (test/helpers/translator-ui.cjs) to cover save-to-learn and streaming of card audio. Nothing tests lapses, storage quota, reverse-direction saves or content quality.",
+      "quality": "solid"
+    }
+  ],
+  "strengths": [
+    "learning.js is a dependency-free UMD module of pure, immutable-style functions that take a `now` argument (learning.js:1-7,213,357). That makes it deterministic and easy to test, and the same pattern should carry into the rebuild.",
+    "The translate-then-save-to-deck loop (index.html:767-786) is a real differentiator. Learners collect phrases they actually needed, with audio and romanization attached.",
+    "The content is practical and deliberately chosen for travel: 121 phrases, no Thai string repeated across packs, clear categories (Basics, Food, Transport, Hotel, Health, Emergency, Shopping, Social, Time, Travel).",
+    "Adding a pack is idempotent and 'Add Missing N' is shown correctly (learning.js:304-339), so re-adding a pack never creates duplicates.",
+    "Audio is generated only once per card and then cached, and streaming playback starts before generation finishes (index.html:1010-1017, streaming-audio.js). Latency is low once a card has audio.",
+    "All content ships inside the JS bundle and the service worker caches network-first (sw.js:13-23), so review works offline after the first load for cards that already have audio.",
+    "The UI tests use a vm harness that runs the real inline page script (test/helpers/translator-ui.cjs:25-56). That is a good pattern for regression-testing the UI without a browser."
+  ],
+  "problems": [
+    {
+      "title": "localStorage overflows once cards have audio, and the save error is not handled",
+      "detail": "Card audio is uncompressed 24 kHz 16-bit mono WAV, built in streaming-audio.js:151-163 and stored as base64 on each card (learning.js:240,398). That is about 64K characters per second of speech, so roughly 100-190K characters per short phrase. saveLearningCards (index.html:751-753) serializes all cards on every change with no try/catch. Somewhere around 25-50 cards with audio, the browser's ~5M-character localStorage quota is exceeded and QuotaExceededError is thrown. In submitReview (930-937) the exception fires after state has changed but before renderLearning runs, so the review card freezes on screen and progress stops being saved. Save-to-Learn silently does nothing (775-778). In playLearningCard the error falls into the catch and the app switches to browser speech. Adding all 8 packs and playing each card would need an estimated 15-25MB.",
+      "severity": "critical",
+      "location": "public/index.html:751"
+    },
+    {
+      "title": "Wrong-language audio and romanization saved on reverse-direction (Thai to X) cards",
+      "detail": "lastTranslationData.audioBase64 holds audio of the TRANSLATED text (index.html:684,694,1071), and phonetic is the romanization of the translated text (lib/translate.ts:115-122). When Thai is the source, createCardFromTranslation (learning.js:227-240) sets thaiText to the original Thai but copies the translated side's audio and phonetic onto the card. So a Thai to English voice translation saves English audio, and Play on the Thai card speaks English (index.html:997-999). Running it in node confirmed that a th to ja card stores the Japanese romaji 'arigatou' and the Japanese audio. upsertCard (learning.js:295-296) can also overwrite existing correct audio with this wrong audio.",
+      "severity": "high",
+      "location": "public/learning.js:227"
+    },
+    {
+      "title": "Scheduler ignores lapses; 'Mastered' only ever goes up",
+      "detail": "On 'Forgot', reviewCard (learning.js:365-373) sets intervalDays=0 but leaves knownCount unchanged. The next 'Know it' continues from the old step. Checked in node: after 5 correct reviews, 1 miss, then 1 correct review 10 minutes later, the next interval is 60 days. getStats counts a card as 'Mastered' when knownCount>=4 (446-447), and knownCount is cumulative and never decreases, so a card the learner keeps forgetting still shows as mastered. Due times are exact milliseconds (384), not calendar days, and a forgotten card disappears from the session for 10 minutes because there is no in-session relearning queue.",
+      "severity": "high",
+      "location": "public/learning.js:365"
+    },
+    {
+      "title": "Module is hardwired to Thai at every layer",
+      "detail": "Global name `ThaiLearning` (learning.js:6, index.html:337). Field name `thaiText` throughout the model (learning.js:17-186, 222-238, 255-258, 279; index.html:745, 844, 885). Card ids prefixed `thai_` (236). createCardFromTranslation defaults to 'th' and only accepts pairs involving Thai (216, 222-232). Thai keywords in inferTag (206-209). addStarterPack is hardcoded to 'survival-thai' (320). UI strings 'Show Thai', 'Add Survival Thai', 'Thai must be the source or target language.' and the title 'Thai Learning' (index.html:9, 13, 208, 293, 298, 771). Storage key thai_learning_cards_v1 (338). Browser speech fixed to th-TH (1181-1187). Default target language 'th' (432). CSS class .thai-text (126, 884). manifest.json name. The meaning language is implicitly English for pack content, but for saved cards it is whatever the other side of the translation was, so a Spanish speaker ends up with English and Spanish meanings mixed in one deck.",
+      "severity": "high",
+      "location": "public/learning.js:6"
+    },
+    {
+      "title": "Content is compiled into client code and copied into progress records",
+      "detail": "PACKS is a constant inside the client JS (learning.js:11-189). addPack copies each item's text into a user card (253-272). Pack membership and duplicate detection rely on text equality (278-281, 326-329), and card ids are a 32-bit hash of the text (196-202, 257). There are no stable content IDs, no content version and no separate progress store. As a result, fixing a typo or phonetic in a pack never reaches users who already added it: the pack shows 'Added' and the button is disabled. Changing a meaning makes the pack show 'Add Missing 1' and creates a near-duplicate card. Content cannot be fetched, updated, sold or authored without shipping a new app build. findPack silently falls back to Survival Thai for any unknown id (274-276); in node, addPack('spanish-basics-1') returned survival-thai.",
+      "severity": "high",
+      "location": "public/learning.js:11"
+    },
+    {
+      "title": "No accounts, sync, export or backup",
+      "detail": "All progress lives in one localStorage key (index.html:338, 742-753). Clearing browser data, switching phones or reinstalling the PWA loses everything. There is no JSON export or import. For a paid product that is a trust and retention problem, and it rules out teacher dashboards, cross-device study and subscriptions tied to an account.",
+      "severity": "high",
+      "location": "public/index.html:742"
+    },
+    {
+      "title": "Only one exercise type, self-graded, one direction",
+      "detail": "The only interaction is a meaning-to-Thai reveal card with binary self-assessment (index.html:295-310). There is no recognition direction (Thai to meaning), no listening-only prompt, no multiple choice, typing/dictation, sentence building, speaking practice, tone drills, script learning or conversation role-play. Groq Whisper speech-to-text already exists (lib/translate.ts:194-228) but is not used for speaking practice. This falls well short of the owner's 'super interactive' goal.",
+      "severity": "high",
+      "location": "public/index.html:295"
+    },
+    {
+      "title": "Romanization has no tones and is inconsistent (pedagogical)",
+      "detail": "Thai is tonal, yet the phonetic strings carry no tone information, so minimal pairs collapse. ใกล้ 'near' and ไกล 'far' are both 'glai' (learning.js:96-97). ไม่ 'not', ไหม (question particle) and ไหม้ 'burn' are all 'mai' (21, 140). The spelling scheme is mixed: ตรง is 'trong' on line 29 but 'dtrong' on 46; ท้อง is 'tong' (130), which can be confused with ต้อง 'dtong'; ที่ is 'tee'. Learners who rely on this romanization will mispronounce. The fix is one consistent tone-marked scheme (e.g. Paiboon+) chosen per language, plus the native script and audio.",
+      "severity": "medium",
+      "location": "public/learning.js:96"
+    },
+    {
+      "title": "Gender particle written as 'ครับ/ค่ะ' inside the phrase text",
+      "detail": "The first cards store 'สวัสดีครับ/ค่ะ' and similar (learning.js:17-19). That same string is sent to TTS (index.html:1010) and to browser speech, so the audio says both particles or reads the slash. The model has no learner-gender or politeness variant. Other languages have the same need, e.g. Spanish tú/usted and Japanese politeness levels.",
+      "severity": "medium",
+      "location": "public/learning.js:17"
+    },
+    {
+      "title": "New cards unlimited and review order reversed",
+      "detail": "Every card in a pack is due as soon as it is added (createPackCard, dueAt=createdAt, learning.js:266). Adding all packs makes 121 cards due at once (confirmed in node) with no daily new-card cap. upsertCard puts new cards at the front of the array (289), and the due sort is stable on equal dueAt/createdAt (345-351), so Survival Thai starts with 'Go to the hospital' and ends with 'Hello' (confirmed in node). The intended teaching order is reversed.",
+      "severity": "medium",
+      "location": "public/learning.js:289"
+    },
+    {
+      "title": "inferTag substring regex misfiles saved phrases",
+      "detail": "learning.js:204-211 matches substrings in both English and Thai. 'Where is the bathroom?' becomes Food, because ห้องน้ำ contains น้ำ. 'business card' becomes Travel (bus, car). 'my eyes hurt' becomes Basics ('yes'). Anything that does not match lands in 'Saved'. All confirmed in node. Categorization should come from the LLM at translation time, or be chosen by the user.",
+      "severity": "low",
+      "location": "public/learning.js:204"
+    },
+    {
+      "title": "Audio for curated content is generated live per user",
+      "detail": "The same 121 fixed phrases are synthesized with Gemini TTS the first time each user presses Play (index.html:1010), which costs API spend and 1-3 seconds of latency per card. That audio should be generated once, stored as compressed files on a CDN and cached offline. Runtime TTS should be kept only for phrases users save themselves.",
+      "severity": "medium",
+      "location": "public/index.html:1010"
+    },
+    {
+      "title": "No UI internationalization",
+      "detail": "Every learning UI string is hardcoded English in index.html (266-322, 771, 781-784, 833-835, 860-870). Supporting learners with other native languages means both translating the UI and adding glosses in the learner's language to the content.",
+      "severity": "medium",
+      "location": "public/index.html:266"
+    },
+    {
+      "title": "Personal and unnatural content items",
+      "detail": "'ฉันชื่อฟิล' / 'My name is Phil' hardcodes a personal name into product content (learning.js:173). 'มีการจอง' for 'I have a booking' (53) is unnatural next to the idiomatic 'จองไว้แล้ว' (108). 'กรุณา' taught as the everyday 'please' (178) is a formal, written register; spoken requests use ขอ... or ช่วย...หน่อย. There are no usage notes, cultural notes or word-by-word breakdowns.",
+      "severity": "low",
+      "location": "public/learning.js:173"
+    },
+    {
+      "title": "Reverse-direction saved cards lack romanization",
+      "detail": "lib/translate.ts:59,115 asks for romanization only when the TARGET language is non-Latin. Cards saved from Thai to English therefore have no romanization for the Thai text, and Thai to Japanese cards get the Japanese romanization instead (see the wrong-language bug above).",
+      "severity": "low",
+      "location": "lib/translate.ts:115"
+    },
+    {
+      "title": "Tests lock in the Thai-only content shape",
+      "detail": "learning.test.cjs:147-157 requires every non-starter pack to have exactly 15 cards and at least 100 cards in total. Line 174 requires survival=16. Lines 26-35 assert that non-Thai pairs are rejected. The UI tests read the storage key thai_learning_cards_v1 directly (streaming-ui.test.cjs:55, 89, 142; translation-speed.test.cjs:63). All of these must be rewritten for a multi-language model.",
+      "severity": "low",
+      "location": "test/learning.test.cjs:147"
+    }
+  ],
+  "reusable": [
+    "The 121 curated phrases and their 10 category tags (learning.js:11-189) can seed a language-neutral 'concept list' (English gloss + category + level). That same survival curriculum can then be generated for every target language. The Thai texts can be kept after a native-speaker review and re-romanization with tone marks.",
+    "The pure-function style (functions take `now`, return new arrays, no DOM), e.g. reviewCard(cards, id, grade, now). Keep the signature style and swap the algorithm for FSRS (e.g. the ts-fsrs package) or SM-2 with proper lapse handling.",
+    "Pack progress summaries and idempotent 'Add Missing N' (learning.js:304-339). Re-key them on stable item IDs instead of text equality.",
+    "The upsert/merge rules for saved phrases (favorite promotion, filling in missing phonetic/audio) in upsertCard (learning.js:283-302), with the audio/romanization language check added.",
+    "The streaming TTS player and WAV assembly (public/streaming-audio.js) and the NDJSON TTS endpoint (api/translate/tts.ts, lib/tts-stream.ts), for runtime audio on user-saved phrases.",
+    "Groq Whisper transcription (lib/translate.ts:194-228), reusable for speaking drills that compare what the learner said with the target text.",
+    "The vm-based UI test harness (test/helpers/translator-ui.cjs) and the node:test conventions.",
+    "The category dropdown grid UI pattern (index.html:133-153, 804-821)."
+  ],
+  "rebuild_notes": "KEEP: the translate-then-save-to-deck loop, pure and deterministic learning logic that takes `now`, practical travel-first content, audio on every item, and offline review.\n\nFIX FIRST (these are real bugs today):\n(1) Move off localStorage. Use IndexedDB for card state and store audio as compressed Blobs (Opus/MP3) in IndexedDB or Cache Storage, never base64 WAV in localStorage. Wrap every write and surface failures to the user.\n(2) Attach audio and romanization only from the side of the translation that is in the learner's target language.\n(3) On a lapse, reset or shrink the interval step. Better, adopt FSRS with Again/Hard/Good/Easy grades, day-based due dates, relearning steps inside the session and a daily new-card cap. Compute 'mastered' from stability, not a lifetime counter.\n(4) Seed new packs in authored order.\n\nRETHINK THE CONTENT MODEL (the enabler for (a) many languages):\n- Concept {id, canonicalGloss(en), category, level (CEFR pre-A1..A2), notes}.\n- Item {id (stable, never text-derived), conceptId, targetLang, text, romanization {scheme, text, toneMarked}, audio [{voice, url, durationMs}], variants [{register, speakerGender, text}] (Thai ครับ/ค่ะ, Spanish tú/usted, Japanese politeness), tokens [{text, gloss, romanization}] (segmented with Intl.Segmenter, which supports th/ja/zh), usageNote, culturalNote, version}.\n- Gloss {itemId, nativeLang, text, reviewed}.\n- Deck/Pack {id, ownerId ('system' | teacherId), targetLang, title/description as i18n maps, level, itemIds[], version, visibility, price/license}.\n- ReviewState, kept SEPARATE from content: {userId, itemId, skill (recognize | recall | listen | speak | write), fsrs fields, updatedAt}.\n- An append-only ReviewLog for sync, analytics and FSRS tuning.\n- LearnerProfile {nativeLang, uiLang, targets [{lang, level, dailyNewLimit}], speakerGender, romanizationPref, showScript}.\n- A language registry with per-language capabilities: script, RTL (Arabic is already in SUPPORTED_LANGUAGES), tonal (th/zh/vi), romanization scheme, BCP-47 code for TTS and speechSynthesis, segmenter support, politeness/gender particles.\n- Content is served as versioned JSON per target language (or from a DB), not compiled into JS. Edits keep item IDs, so progress survives content fixes.\n\nCONTENT PIPELINE: for each target language, have an LLM produce realizations from the concept list, auto-romanize them, get a native-speaker review, pre-generate TTS once to a CDN, then publish. Native-language glosses are LLM-translated with spot review. Add a content-lint test: every item has romanization, audio and a gloss for each supported native language; no '/' in text sent to TTS; no personal names; tone marks present for tonal languages.\n\nINTERACTIVITY (the owner's 'super interactive' ask): build an exercise engine driven by item fields. It should cover both flashcard directions, audio-first listening, multiple choice with distractors from the same category, typing/dictation with fuzzy matching, word-order builders from tokens, speaking (record, Whisper speech-to-text, normalized comparison, optional LLM pronunciation feedback), tone minimal-pair drills (ใกล้/ไกล, ไม่/ไหม/ไหม้), script trainers (Thai consonant classes, kana, hangul), and AI role-play scenes limited to the pack's vocabulary with gentle correction. Sessions should have a goal, interleave exercise types, end with a completion screen, and include streaks/XP and reminders.\n\n(b) TEACHER CONTENT needs infrastructure that does not exist today: auth and accounts, a server DB (Postgres) with sync of ReviewState/ReviewLog, roles, a deck editor (table editing, CSV/Sheets paste, AI 'generate 15 A2 phrases about X' with auto romanization and audio, teacher-recorded audio), publishing through share links/codes, classes and assignments with due dates, and a student progress dashboard. Moderation and versioning are also needed. Ship in stages: shareable deck JSON link and import first, then classes, then a marketplace.\n\nMIGRATION: map existing thai_learning_cards_v1 cards to the new item IDs by matching Thai text, keeping review counts where possible. Keep user-saved phrases as user-owned items.\n\nTESTS: rewrite learning.test.cjs around the new model. Add scheduler property tests, tests for the storage-quota and reverse-direction audio cases, and the content lint."
+}

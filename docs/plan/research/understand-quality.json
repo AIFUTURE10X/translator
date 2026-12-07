@@ -1,0 +1,212 @@
+{
+  "summary": "The quality baseline is better than the app's size suggests. `npm test` (tsc build, then `node --test`) passes all 44 of 44 tests in about 1.1s of test time and about 10s including tsc, on Node v24.19.0 with TypeScript 5.9.3. The tests use no network. They mock only the external Gemini fetch and run the real page script and the real API handlers, and they cover the streaming TTS path and its races thoroughly. Coverage has large gaps. The ~953-line inline script in index.html holds most of the app logic, and because it runs from a string in node:vm it never shows up in coverage. api/translate/voice.ts, image.ts, health.ts, server.cjs and sw.js are never loaded (0%). lib/translate.js is at 67.8% lines and 40% branches: transcription, OCR and image-describe are untested. Almost none of the product infrastructure a sellable app needs exists yet: no CI (0 GitHub workflows, confirmed via the API), no lint/format, no e2e or real-browser tests, no accessibility checks, no error monitoring, no analytics, no legal pages, no LICENSE and no release versioning. The biggest deploy risks: the repo is PUBLIC on GitHub, and since the PIN auth was removed the API is unauthenticated and un-rate-limited, so anyone can run up the owner's Gemini/Groq bill.",
+  "features": [
+    {
+      "name": "Unit tests: learning logic (test/learning.test.cjs)",
+      "description": "18 tests covering card creation, upsert and dedup, spaced-repetition scheduling, starter and extra packs, categories, favorites and reset. learning.js is at 99.8% lines and 74% branches. Everything is hardcoded to Thai (thaiText, ThaiLearning, survival-thai).",
+      "quality": "solid"
+    },
+    {
+      "name": "Streaming audio player tests (test/streaming-audio.test.cjs)",
+      "description": "5 tests of public/streaming-audio.js Player against a fake AudioContext: play before the stream ends, Stop/abort, incomplete streams not cached, speed rescheduling, abort while resume() is pending. 98% lines.",
+      "quality": "solid"
+    },
+    {
+      "name": "UI integration harness (test/helpers/translator-ui.cjs + streaming-ui / translation-speed tests)",
+      "description": "17 tests. Regexes pull element IDs and the last inline <script> out of index.html and run it in node:vm with a hand-rolled fake DOM. Covers the translate flow, cancellation races, voice change, auto-play and save-card. Valuable today, but brittle: it breaks if the script moves to a module or bundler, and it cannot see layout, CSS, real events, permissions or browser differences.",
+      "quality": "rough"
+    },
+    {
+      "name": "API handler tests (tts-streaming + translation-speed)",
+      "description": "text, tts and languages handlers are tested with a mocked Gemini fetch, including an assertion that no credential leaks into the streaming URL. voice.ts, image.ts, health.ts, 405/400/500 paths, malformed-JSON fallback, Groq transcription and vision OCR/describe have no tests. text.js is at 65.9% lines and 25% branches.",
+      "quality": "rough"
+    },
+    {
+      "name": "Build pipeline (tsc -> dist/)",
+      "description": "Strict tsc on api/ and lib/ builds clean (pretest runs it). dist/ is only used by the tests and server.cjs. Vercel compiles api/*.ts separately with its own bundler, so the tested artifact and the production artifact come from different build paths. Frontend JS is not type-checked at all.",
+      "quality": "rough"
+    },
+    {
+      "name": "Local dev server (server.cjs, npm run local)",
+      "description": "Mirrors the Vercel handlers from dist/, serves public/ with no-store, loads .env.local, supports file:// mode. Problems: no watch/rebuild, no request body size limit, and a JSON parse error becomes a 500. The local .env.local holds only VERCEL_OIDC_TOKEN (no GOOGLE_AI_API_KEY or GROQ_API_KEY), so local translation currently fails with 'not configured'.",
+      "quality": "rough"
+    },
+    {
+      "name": "Vercel deploy config (vercel.json, .vercel/)",
+      "description": "Project is linked via the CLI. vercel.json has a no-op /api rewrite and a single X-Frame-Options header. No functions/maxDuration/memory config, no CSP or Permissions-Policy, no Node version pin, no preview/staging environment split, and deploys are not gated on tests.",
+      "quality": "rough"
+    },
+    {
+      "name": "Env/secrets handling",
+      "description": "Secrets read from process.env with empty-string defaults and only checked lazily per request. No .env.example, no startup validation, and /api/health does not report config state. Good: git history shows no committed .env files or key patterns (scanned for AIza* and gsk_*). The uncommitted .gitignore change adds '.env*', which would also ignore a future .env.example.",
+      "quality": "rough"
+    },
+    {
+      "name": "PWA / service worker (public/sw.js, manifest.json)",
+      "description": "Network-first SW that caches every non-/api GET, including error and cross-origin responses. No precache or offline shell, cache name bumped by hand (translator-v5), no update prompt. The manifest uses SVG-only icons, marks one icon 'any maskable', and is branded 'AI Crew Pilot Thai Learning'.",
+      "quality": "rough"
+    },
+    {
+      "name": "CI",
+      "description": "Absent. The GitHub repo AIFUTURE10X/translator has 0 Actions workflows, so tests only run when someone runs them locally.",
+      "quality": "broken"
+    },
+    {
+      "name": "Linting / formatting / type-checking of frontend",
+      "description": "Absent. No ESLint, Prettier, Biome or .editorconfig, and no lint or typecheck scripts. Running tsc --checkJs on public/*.js shows only UMD-global errors, but nothing enforces it.",
+      "quality": "broken"
+    },
+    {
+      "name": "E2E / real-browser tests",
+      "description": "Absent. No Playwright or Cypress. Mic recording, camera/photo upload, the service worker, iOS Safari and install-as-PWA are never exercised in a browser.",
+      "quality": "broken"
+    },
+    {
+      "name": "Accessibility checks",
+      "description": "Absent: no axe or Lighthouse. A manual scan found user-scalable=no, unlabeled selects and textarea, a label pointing at a div, and no aria-live region for translation results or status.",
+      "quality": "broken"
+    },
+    {
+      "name": "Error monitoring / logging / analytics",
+      "description": "Absent. No Sentry or similar, no structured logs or request IDs, no usage or cost metrics, no product analytics, no uptime check beyond a trivial /api/health.",
+      "quality": "broken"
+    },
+    {
+      "name": "Legal pages & licensing",
+      "description": "Absent. No privacy policy, terms, AI/data-processor disclosure (voice and images go to Google and Groq), cookie/consent notice or LICENSE, while the source repo is public.",
+      "quality": "broken"
+    },
+    {
+      "name": "Versioning / release process",
+      "description": "Absent. package.json stays at 1.0.0, with no git tags, no CHANGELOG, a manual SW cache version and storage key thai_learning_cards_v1 with no migration layer.",
+      "quality": "broken"
+    }
+  ],
+  "strengths": [
+    "npm test is green: 44/44 pass, deterministic, no network, about 1.1s of test time (about 10s including tsc).",
+    "The tests mock only the external provider boundary (global fetch to Gemini) and exercise the real page script and real API handlers, which is a good philosophy to keep.",
+    "The streaming TTS path has thorough race-condition coverage: abort on clear/stop/voice-change/disconnect, no caching of partial audio, backpressure, and an assertion that no credential ends up in the streaming URL.",
+    "TypeScript strict mode, and the build is clean.",
+    "Tiny dependency surface (only typescript and @types/node as devDependencies) after the deprecated deploy deps were removed in 8a8b60d, so supply-chain risk is minimal.",
+    "Secrets hygiene: .env.local and .vercel are ignored, and scanning the full git history found no committed .env files or Google/Groq key patterns.",
+    "Commits are small and descriptive, and recent fixes (a333c22, 00a57e4) shipped with regression tests, so a TDD habit already exists.",
+    "TTS failures are non-fatal (translation still returns without audio) and the UI keeps the text and offers retry.",
+    "The local server mirrors the Vercel handler contract and supports file:// mode; .claude/launch.json exists for preview."
+  ],
+  "problems": [
+    {
+      "title": "Public, unauthenticated, un-rate-limited endpoints proxy paid AI APIs",
+      "detail": "PIN auth was removed in d2b76ae ('open access'), and the GitHub repo is PUBLIC, so the endpoints and request shapes are visible to anyone. Any caller can POST up to a large body to /api/translate/text, /tts, /voice and /image and spend the owner's Gemini and Groq quota. There are no per-IP or per-user limits, no quotas, no bot protection and no spend alerts. This has to be solved (auth, rate limiting, usage metering tied to plans) before selling.",
+      "severity": "critical",
+      "location": "api/translate/text.ts:6"
+    },
+    {
+      "title": "No CI: tests never run automatically and deploys are not gated",
+      "detail": "The GitHub API reports 0 workflows. Vercel deploys whatever is pushed or deployed from the CLI, whether or not tests pass. There are no branch protections or preview checks.",
+      "severity": "high"
+    },
+    {
+      "title": "No error monitoring or observability",
+      "detail": "Server errors are only returned to the client as err.message, and the frontend only calls console.error. There is no Sentry, no structured logs, no request IDs, no alerting and no provider cost tracking. History shows a model sunset already broke production once (fb9afc4, when the Groq Maverick model was removed). The app now depends on preview models (gemini-2.5-flash-preview-tts, gemini-3.1-flash-tts-preview) with nothing in place to detect deprecation.",
+      "severity": "high",
+      "location": "lib/translate.ts:4"
+    },
+    {
+      "title": "localStorage quota will overflow with cached WAV audio; writes are unguarded",
+      "detail": "Learning cards store base64 WAV (24kHz, 16-bit, roughly 64K chars per second of audio) in localStorage, and packs hold 100+ cards. After a few dozen cards with audio, setItem throws QuotaExceededError. saveLearningCards() has no try/catch, is called from 5 places, and leaves in-memory and persisted state out of sync. Nothing tests this. Audio belongs in IndexedDB or the Cache API, or on a server.",
+      "severity": "high",
+      "location": "public/index.html:751"
+    },
+    {
+      "title": "No legal pages, data-processing disclosure or LICENSE, and the repo is public",
+      "detail": "Voice recordings and photos are sent to Google (Gemini) and Groq (Whisper) with no privacy policy, terms, AI disclosure, retention statement or consent. That is required for app stores, GDPR/PDPA (Thailand) and payment processors. With no LICENSE the code defaults to all-rights-reserved, but it is still publicly readable. The repo should be made private before commercialising.",
+      "severity": "high"
+    },
+    {
+      "title": "No real-browser E2E; the core UI harness is brittle",
+      "detail": "UI tests regex-extract IDs and the last inline <script> from index.html and run it in node:vm with a fake DOM. They cannot catch CSS/layout, permission prompts, MediaRecorder/camera, the service worker or Safari/iOS behaviour, and they break on any move to modules or a bundler. Voice and image flows have no tests at any level.",
+      "severity": "medium",
+      "location": "test/helpers/translator-ui.cjs:27"
+    },
+    {
+      "title": "Coverage gaps in API and lib",
+      "detail": "Measured with --experimental-test-coverage: lib/translate.js 67.8% lines / 40% branches (transcribeAudio, extractTextFromImage, describeImage untested); api/translate/text.js 65.9% / 25% (405, 400 and 500 paths plus the in-handler TTS path untested); voice.ts, image.ts, health.ts, server.cjs and sw.js are at 0%. The 953-line inline script in index.html is invisible to coverage because it runs from a string.",
+      "severity": "medium"
+    },
+    {
+      "title": "Image uploads exceed Vercel's 4.5MB body limit, and the client crashes on non-JSON errors",
+      "detail": "image.ts and voice.ts export Next.js-style bodyParser sizeLimit '10mb', which plain Vercel Node functions do not honour; the platform request limit is 4.5MB. The client does no image downscaling, so full-resolution phone photos get a platform 413. apiFetch then calls res.json() on a non-JSON body and shows a cryptic parse error.",
+      "severity": "medium",
+      "location": "api/translate/image.ts:4"
+    },
+    {
+      "title": "Provider error text and the API key handling leak details",
+      "detail": "Non-streaming Gemini calls put the API key in the URL query (?key=), where it can end up in logs, while tts-stream correctly uses the x-goog-api-key header. Every handler returns raw err.message to clients, including Groq's full error body (`Transcription failed (...): ${errText}`).",
+      "severity": "medium",
+      "location": "lib/translate.ts:76"
+    },
+    {
+      "title": "Missing security headers; vercel.json rewrite is a no-op",
+      "detail": "Only X-Frame-Options is set. There is no Content-Security-Policy, Permissions-Policy (microphone and camera should be self only), Referrer-Policy or X-Content-Type-Options. The rewrite /api/(.*) -> /api/$1 does nothing. maxDuration and memory are not declared in vercel.json.",
+      "severity": "medium",
+      "location": "vercel.json:1"
+    },
+    {
+      "title": "No linting, formatting or frontend type-checking",
+      "detail": "There is no ESLint, Prettier, Biome, .editorconfig or typecheck script, and frontend JS (about 1,600 lines) is never checked. package.json has no engines field or .nvmrc, but the code needs Node >= 20.3 (AbortSignal.any) and the test glob relies on Node >= 21's built-in glob expansion when run from Windows cmd.",
+      "severity": "medium",
+      "location": "package.json:1"
+    },
+    {
+      "title": "Accessibility defects with no automated checks",
+      "detail": "The viewport sets user-scalable=no and maximum-scale=1 (fails WCAG 1.4.4). The sourceLang/targetLang selects and the textarea have no labels (placeholder only). <label for=autoPlayToggle> points at a div, so it is not associated. The swap button has only a title. There is no aria-live region for translation output or status. Only 5 aria-* attributes exist in the whole app.",
+      "severity": "medium",
+      "location": "public/index.html:5"
+    },
+    {
+      "title": "Env handling is fragile for new developers and deploys",
+      "detail": "There is no .env.example or env validation at startup. Missing keys only surface per request as 'GOOGLE_AI_API_KEY not configured', and /api/health returns ok:true regardless. The local .env.local contains only VERCEL_OIDC_TOKEN, so `npm run local` cannot translate. The pending .gitignore change adds '.env*', which would also ignore a future .env.example unless '!.env.example' is added. There are also duplicate entries (.vercel and .vercel/).",
+      "severity": "medium",
+      "location": ".gitignore:9"
+    },
+    {
+      "title": "Service worker caching is naive",
+      "detail": "The service worker caches every non-/api GET response, including 404/500 and cross-origin responses, and never precaches the app shell, so offline mode only works for already-visited assets. The version is bumped by hand (translator-v5), a stale-PIN-modal incident happened before (8af2a15), and there is no 'update available' prompt. None of this is tested.",
+      "severity": "low",
+      "location": "public/sw.js:13"
+    },
+    {
+      "title": "No versioning, release tags, changelog or data migration strategy",
+      "detail": "package.json has been at 1.0.0 since the first commit, with no tags or CHANGELOG. The storage key thai_learning_cards_v1 and Thai-specific fields (thaiText, window.ThaiLearning) will need a tested v1-to-v2 migration once multiple languages exist.",
+      "severity": "low"
+    },
+    {
+      "title": "No analytics or product metrics",
+      "detail": "There is no way to measure activation, retention, streaks, conversion or per-feature usage, nor per-request AI cost, all of which a paid product and its landing page funnel need.",
+      "severity": "low"
+    },
+    {
+      "title": "Cross-browser recording risk is untested",
+      "detail": "MediaRecorder is hard-coded to 'audio/webm;codecs=opus' with no isTypeSupported fallback, and the server always labels uploads audio/webm. Browsers that only record audio/mp4 (some Safari/iOS versions) would fail. This is exactly what a WebKit e2e run would catch.",
+      "severity": "low",
+      "location": "public/index.html:521"
+    },
+    {
+      "title": "Branding, icons and working-tree hygiene",
+      "detail": "The title and manifest say 'AI Crew Pilot · Thai Learning' while the repo and package are 'translator'. Icons are SVG only, but iOS apple-touch-icon and app stores need PNGs. The working tree has an uncommitted .gitignore change and an untracked .claude/launch.json.",
+      "severity": "low",
+      "location": "public/manifest.json:2"
+    }
+  ],
+  "reusable": [
+    "The test philosophy: mock only the external AI provider boundary and exercise real handlers and real UI code. Keep it in the rebuild.",
+    "test/helpers/audio-context.cjs: a fake Web Audio context, reusable in Vitest.",
+    "test/streaming-audio.test.cjs, test/streaming-ui.test.cjs, test/tts-streaming.test.cjs: port these scenarios as the acceptance spec for streaming TTS (play-before-complete, abort on stop/clear/voice-change/disconnect, no partial caching, no credential in URL).",
+    "test/learning.test.cjs: an executable spec for spaced-repetition scheduling, dedup, packs and categories, to generalise from Thai to any language pair.",
+    "lib/tts-stream.ts: SSE parser with size guard, format validation and abort handling. Its tests already exist.",
+    "api/translate/tts.ts streaming loop: NDJSON with backpressure (drain), client-disconnect abort and a 55s timeout.",
+    "lib/translate.ts pcmToWav and the Gemini model-name validation guard.",
+    "The minimal-dependency discipline and the clean secret history."
+  ],
+  "rebuild_notes": "PRESERVE: the provider-boundary-only mocking approach, the streaming TTS race-condition tests (as specs), the spaced-repetition logic tests, strict TypeScript, and a small dependency footprint.\n\nFIX FIRST (blocking a sale):\n(1) Make the GitHub repo private and add a proprietary LICENSE.\n(2) Add auth plus server-side per-user and per-IP rate limits and usage quotas tied to plan entitlements, with provider spend alerts.\n(3) Put the Gemini key in the x-goog-api-key header everywhere; return sanitized error codes instead of raw provider messages.\n(4) Move cached audio out of localStorage into IndexedDB or the Cache API, or server storage, with guarded writes, and write a tested v1-to-v2 data migration (thaiText to a language-agnostic card shape keyed by langPair).\n(5) Downscale images on the client below 4.5MB, and make apiFetch tolerate non-JSON error bodies.\n\nTOOLING TO ADD:\n- ESLint (flat config) and Prettier, or Biome.\n- tsc --noEmit over all code, with the frontend converted to TS modules (Vite), which retires the regex/vm harness.\n- Vitest (plus happy-dom) for units.\n- Playwright e2e on Chromium, WebKit and mobile emulation with route-mocked APIs, covering the translate/voice/photo/learn/review/offline flows. Use fake media streams for the mic and fixtures for images.\n- @axe-core/playwright for accessibility, and Lighthouse CI budgets for PWA, performance and a11y.\n- A nightly live smoke test against the real Gemini/Groq models, to catch model sunsets like fb9afc4.\n- Coverage thresholds.\n\nCI: a GitHub Actions workflow on PRs and pushes: npm ci, lint, typecheck, unit tests, e2e, build. Vercel preview deploys per PR, with production promotion only when checks are green. Protect the master branch.\n\nENV: .env.example (add '!.env.example' to .gitignore), zod-validated env at boot, /api/health reporting config and dependency status (no secrets), separate dev/preview/prod keys, engines plus .nvmrc (Node 22 or 24 LTS).\n\nDEPLOY: declare functions maxDuration and memory in vercel.json; add CSP, Permissions-Policy (microphone=(self), camera=(self)), Referrer-Policy and nosniff; drop the no-op rewrite; use a Workbox or build-hash precache instead of the manual cache bump, with an update-available prompt.\n\nOBSERVABILITY: Sentry (browser and serverless) with PII scrubbing, structured logs with request IDs, per-request token and cost logging, and uptime monitoring.\n\nPRODUCT: privacy-respecting analytics (e.g. PostHog or Plausible) behind consent, tracking activation, streaks, retention and paywall conversion.\n\nLEGAL: privacy policy, terms, AI/data-processor disclosure (Google, Groq), retention, refund, consent banner, and age policy, linked in-app and on the landing page.\n\nVERSIONING: semver with changesets or release-please, git tags, a CHANGELOG, and an app version shown in settings and sent with error reports.\n\nA11Y: remove user-scalable=no, label every control, add aria-live for results and status, provide keyboard paths for all flows, and add a contrast check."
+}

@@ -1,0 +1,404 @@
+{
+  "summary": "I researched what makes language apps both effective and engaging in 2026 and matched it against the current code. The owner's app has good raw material: translation, voice and camera input, and Gemini TTS that already streams. But the learning layer is a Thai-only flashcard list. public/learning.js stores Thai in hard-coded fields (thaiText, the ThaiLearning global, a \"Show Thai\" button). Reviews run on a fixed interval ladder (1, 3, 7, 14, 30 and 60 days) with only \"Know it\" or \"Forgot\". Card audio is kept as base64 in localStorage, which runs out of room after a few hundred cards. Romanization has no tone marks: \"khao\" could be rice, news or he/she.\n\nThe research points to five main levers:\n1. Replace the fixed ladder with the FSRS-6 scheduler. The ts-fsrs library runs in the browser, and benchmarks suggest about 20-30% fewer reviews for the same retention.\n2. Grade reviews by active recall with feedback. Feedback roughly doubles the benefit of recall practice. Move cards from recognising a word to producing it, because recall of the word's form drops furthest over time.\n3. Add real speaking and listening practice: AI role-play through Gemini's live voice API, shadowing (repeating audio as you hear it), and pronunciation scoring. Azure's pronunciation scoring covers Thai (th-TH), Mandarin (zh-CN) and Vietnamese (vi-VN).\n4. Build a tone trainer for tonal languages: a live pitch line of the learner's voice drawn over a native speaker's line. Studies show this beats text-only feedback. Few mainstream apps do it well for Thai or Vietnamese, so it could set the app apart.\n5. Close the \"learn from real life\" loop: translate, save automatically with enrichment, review, use the phrase in a role-play, then save the phrases from that role-play.\n\nGamification works when rewards come from real effort and streaks are forgiving (freezes, recovery). Leagues and XP invite farming and streak anxiety.\n\nFor teacher mode the strongest ideas are:\n- classes you join with a code, where teachers assign decks, role-plays and stories\n- a dashboard of mastery per word and per tone\n- an AI lesson generator tuned to CEFR levels, similar to Twee\n- a later marketplace for teacher courses with strict quality checks (Memrise closed its community courses over uneven quality)\n\nAI-generated content needs a verification layer. The best model on the L2-Bench teaching benchmark scored about 85%, and scores drop on harder tasks.\n\nCaveat: my summarizer read some model IDs (gemini-3.8-live, gemini-3.8-flash-tts) and per-language support from the Google docs pages. Check them against the live docs before building. Several engagement statistics come from vendor blogs rather than peer-reviewed studies.\n\nI used every web search allowed for this session, so a few leads could not be followed up (for example tone perception with minimal pairs, where only one sound differs).",
+  "findings": [
+    {
+      "title": "Current app: Thai-only learning code with a basic scheduler and storage that won't scale",
+      "detail": "C:\\Projects\\translator\\public\\learning.js hard-codes Thai: the thaiText field, the root.ThaiLearning global and Thai-only PACKS. index.html has a 'Show Thai' button and looks up browser voices for Thai only. Scheduling uses INTERVALS = [1, 3, 7, 14, 30, 60] with a binary remembered/forgot choice; 'forgot' resets the card to 10 minutes (FORGOT_DELAY_MS). updateCardAudio() saves audioBase64 into cards that live in localStorage (LEARNING_STORAGE_KEY). localStorage holds only about 5 MB per origin, so audio-heavy decks will fail. There are no accounts or sync. Romanization is unmarked ('khao phat', 'mai chai'), which hides the tone, the main difficulty in Thai. Models used: gemini-2.5-flash for translation and vision; gemini-2.5-flash-preview-tts plus a stream model gemini-3.1-flash-tts-preview for TTS (lib/translate.ts, lib/tts-stream.ts). Multi-language support starts with a language-neutral card and deck model.",
+      "sources": [
+        "C:\\Projects\\translator\\public\\learning.js",
+        "C:\\Projects\\translator\\public\\index.html",
+        "C:\\Projects\\translator\\lib\\translate.ts",
+        "C:\\Projects\\translator\\lib\\tts-stream.ts"
+      ]
+    },
+    {
+      "title": "The FSRS-6 scheduler clearly beats SM-2 and fixed ladders, and a TypeScript library exists",
+      "detail": "In the open benchmark (about 350M+ reviews from about 10k Anki collections), FSRS-6 predicts recall better than SM-2 for 99.6% of users. Simulations suggest 20-30% fewer reviews at the same retention; this is a simulation result, not a controlled student trial. ts-fsrs is a pure TypeScript FSRS implementation (ESM/CJS/UMD) that runs in the browser and in Node, so it fits both the PWA and Vercel functions. It uses 4 rating grades (Again/Hard/Good/Easy) and a target retention setting, and can be driven by automatic grades (correctness plus response time) instead of self-rating. Duolingo's older half-life regression model shows the same idea: schedule each item near its predicted forgetting point.",
+      "sources": [
+        "https://expertium.github.io/Benchmark.html",
+        "https://github.com/open-spaced-repetition/ts-fsrs",
+        "https://open-spaced-repetition.github.io/ts-fsrs/",
+        "https://www.antiagent.io/blog/fsrs-vs-sm-2",
+        "https://research.duolingo.com/papers/settles.acl16.pdf"
+      ]
+    },
+    {
+      "title": "Recall practice needs feedback and should move from recognising a word to producing it",
+      "detail": "Recall practice beats re-reading, and corrective feedback almost doubles its benefit. A vocabulary meta-analysis (22 studies) found immediate gains of about 60% for meaning recall and 58% for form recall. On delayed tests these fell to 39% and 25%: producing the target-language form decays fastest, so cards must include production (typing or speaking the target word). The effect grows with more learning rounds. Translating from the native language into the target language is the harder direction, and generating answers counts as a 'desirable difficulty'. Interleaving topics gives mixed results for flashcards within a single day. Implication: replace the single 'Show Thai' reveal with a ladder of exercise types (recognise, hear, fill the gap, produce, use in a sentence) that gives instant feedback.",
+      "sources": [
+        "https://blog.techtranslab.com/en/retrieval-practice-language-learning",
+        "https://www.tandfonline.com/doi/abs/10.1080/14790718.2022.2102172",
+        "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12649105/",
+        "https://www.cambridge.org/core/journals/studies-in-second-language-acquisition/article/abs/effects-of-learning-direction-in-retrieval-practice-on-efl-vocabulary-learning/159EE50F4B8835207764FB1B11077F29",
+        "https://bjorklab.psych.ucla.edu/wp-content/uploads/sites/13/2016/11/ra_kroll_2015.pdf",
+        "https://www.castledown.com/journals/vli/article/view/vli.v14n1.102482"
+      ]
+    },
+    {
+      "title": "Comprehensible input: AI graded stories are now an established product category",
+      "detail": "Krashen's 'i+1' idea is input you mostly understand, plus a few new items. It is now built into LLM products: the open-source 'krashen' browser tool generates graded readings by CEFR level, vocabulary cap and grammar focus, and MeloLingua ships daily personalised stories with narration and tap-to-translate. There is academic criticism of Krashen (input alone is not enough), which supports pairing stories with recall practice and speaking. Duolingo Stories and DuoRadio show the interactive format: short episodes with character hosts, listen-and-select, comprehension checks and speaking prompts.",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Input_hypothesis",
+        "https://github.com/jeffwright13/krashen",
+        "https://melolingua.com/ai-story-language-app",
+        "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12577063/",
+        "https://blog.duolingo.com/duoradio-listening-practice",
+        "https://duolingo.fandom.com/wiki/Duolingo_Stories"
+      ]
+    },
+    {
+      "title": "Tonal languages: seeing your own pitch works, and perception training helps",
+      "detail": "Pitch-contour visualization is the most intuitive and efficient way to teach Mandarin tone. Overlaying the learner's own real-time pitch on a native template gives larger gains than static feedback. A/B studies found higher tone scores, self-efficacy and motivation with visual feedback. Thai tone perception training improves discrimination for English and Chinese listeners, though Chinese speakers start better. Training with many different voices ('high-variability') has mixed evidence but supports generalisation. Vietnamese (6 tones) has the same need; learners typically tell tones apart within weeks but take 2-3 months to produce them. Current tools (PhoSpeak, Talkpal) offer record-and-compare, but no mainstream app covers Thai, Vietnamese and Mandarin well in one place. Romanization matters too: Paiboon marks all 5 Thai tones and vowel length, while RTGS writes 'khao' for rice, news and he/she alike.",
+      "sources": [
+        "https://www.academia.edu/5111751/Visualization_of_tone_for_learning_Mandarin_Chinese",
+        "https://ncur.secure-platform.com/2025/gallery/rounds/30/details/31888",
+        "https://www.mdpi.com/2227-7390/14/1/145",
+        "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2483720/",
+        "https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1467-9922.2004.00283.x",
+        "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6690337/",
+        "https://phospeak.com/vietnamese-tones",
+        "https://effortlessthai.app/blog/paiboon-vs-rtgs-thai-tones",
+        "https://en.wikipedia.org/wiki/Romanization_of_Thai"
+      ]
+    },
+    {
+      "title": "Pronunciation scoring: Azure covers Thai, Mandarin and Vietnamese; browser pitch detection is doable",
+      "detail": "Azure Speech pronunciation assessment supports 33 locales, including th-TH, zh-CN and vi-VN. It scores accuracy, fluency and completeness and detects missed or wrong words. Prosody scoring is en-US only, so Azure will not grade Thai tones directly. SpeechSuper gives per-character Mandarin tone scores and diagnosis, but covers only 8 languages (no Thai or Vietnamese). For tones, the practical approach is: extract pitch in the browser (YIN, pYIN or McLeod via @audio/pitch or pitchfinder, run in an AudioWorklet so the UI does not stutter), then compare contours by time-alignment against a reference clip. Combine this with Azure scores for segmental accuracy. Silero voice detection runs in the browser (@ricky0123/vad-web, ONNX) and can drive hands-free shadowing and auto-stop recording.",
+      "sources": [
+        "https://github.com/MicrosoftDocs/azure-ai-docs/blob/main/articles/ai-services/speech-service/includes/language-support/pronunciation-assessment.md",
+        "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/how-to-pronunciation-assessment",
+        "https://github.com/speechsuper/SpeechSuper-API-Samples",
+        "https://www.speechsuper.com/demo/mandarin-chinese/index.html",
+        "https://github.com/audiojs/pitch-detection",
+        "https://www.npmjs.com/package/pitchfinder",
+        "https://dev.to/xiaolu/real-time-pitch-detection-in-the-browser-with-yin-and-the-web-audio-api-4o6b",
+        "https://docs.vad.ricky0123.com/user-guide/browser/"
+      ]
+    },
+    {
+      "title": "Shadowing has systematic-review support for fluency, prosody and intelligibility",
+      "detail": "A 2025 systematic review found shadowing (repeating audio almost simultaneously) improves comprehensibility, intelligibility, accentedness, fluency and prosody. Learners find it enjoyable. It also helps listening and real-time speech processing. It is cheap to build on top of the app's existing streaming TTS.",
+      "sources": [
+        "https://www.tandfonline.com/doi/full/10.1080/29984475.2025.2546827",
+        "https://gianfrancoconti.com/2025/07/26/shadowing-for-fluency-prosody-and-listening-comprehension-the-what-why-and-how-according-to-sla-research/"
+      ]
+    },
+    {
+      "title": "AI role-play is now expected, lowers speaking anxiety, and corrections should prompt the learner",
+      "detail": "Duolingo Max ships Video Call (character Lily, who also calls the learner) and Roleplay with audio or chat, translations and a post-call review. Speak, Praktika (avatar tutor that remembers where you left off) and Loora set the bar for speaking practice. 2025 studies show chatbot conversation practice reduces speaking anxiety and raises willingness to communicate, but feedback is often generic. Feedback meta-analyses find that prompts (getting the learner to self-correct) beat recasts (silently repeating the correct form), with explicit correction in between. So the AI partner should mostly prompt self-correction, and the after-call report should list a few explicit fixes.",
+      "sources": [
+        "https://duoplanet.com/duolingo-video-call/",
+        "https://www.duolingo.com/help/what-is-duolingo-max",
+        "https://praktika.ai/",
+        "https://languatalk.com/blog/whats-the-best-ai-for-language-learning/",
+        "https://www.nature.com/articles/s41599-025-05550-z",
+        "https://www.sciencedirect.com/science/article/abs/pii/S0346251X2500329X",
+        "https://www.sciencedirect.com/science/article/pii/S2215039025000086",
+        "https://journals.sagepub.com/doi/10.1177/1362168814563200",
+        "https://www.sciencedirect.com/science/article/abs/pii/S0883035512000626"
+      ]
+    },
+    {
+      "title": "Gemini's live voice API and TTS can power real-time speaking features, with limits",
+      "detail": "The Gemini Live API does low-latency voice-to-voice conversation in 70 languages, plus 'Live Translation', transcripts of both sides, built-in voice detection, and adapting to the user's tone ('affective dialog', v1beta; not on the 3.1 Flash Live model). Browsers connect with short-lived ephemeral tokens: 1 minute to start a session, 30 minutes of messages. Audio-only sessions are capped at 15 minutes. Native-audio models choose the output language themselves and cannot be pinned to one, a risk for learners (the model may drift into English), so the system prompt must enforce it. Model IDs the docs listed as of this fetch: gemini-3.8-live, gemini-3.1-flash-live-preview (verify). Gemini TTS does two-speaker dialogue in one request and takes plain-language style/pace prompts ('speaking slowly'), useful for slow and normal-speed audio. The docs page listed gemini-3.8-flash-tts and a Lite variant, with Thai marked supported only on the non-Lite model. Verify per-language support before switching to a cheaper model.",
+      "sources": [
+        "https://ai.google.dev/gemini-api/docs/live-api",
+        "https://ai.google.dev/gemini-api/docs/live-api/capabilities",
+        "https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens",
+        "https://github.com/google-gemini/gemini-live-api-examples/tree/main/gemini-live-ephemeral-tokens-websocket",
+        "https://ai.google.dev/gemini-api/docs/speech-generation",
+        "https://blog.google/products/gemini/gemini-audio-model-updates/"
+      ]
+    },
+    {
+      "title": "Gamification: streak freezes and social streaks help; leagues, XP farming and streak anxiety hurt",
+      "detail": "Vendor and secondary sources report: a 7-day streak makes users 3.6x more likely to stay; streak freezes cut churn by 21% among at-risk users; users with freezes keep streaks about 4.5x longer by day 21; streak wagers add 14% to D14 retention. These are not peer-reviewed. Duolingo's SEC filings say over a third of its daily active users have a Friend Streak, and Friends Quests got universal matching in 2025. The downsides are documented: an arXiv qualitative study found leagues drive 'gamification misuse' (XP farming instead of learning), and articles describe streak anxiety and burnout where protecting the number replaces learning. Learners who rely mainly on gamification drop out more. Memdora (arXiv, 2026) rewards cognitive effort rather than time in the app. Duolingo's notification algorithm, which rotates templates and penalises repeats, gave +0.5% DAU and +2% new-user retention.",
+      "sources": [
+        "https://trophy.so/blog/streaks-feature-gamification-examples",
+        "https://www.strivecloud.io/blog/gamification-examples-boost-user-retention-duolingo",
+        "https://blog.duolingo.com/product-highlights/",
+        "https://www.sec.gov/Archives/edgar/data/1562088/000162828025049743/duol-20250930.htm",
+        "https://arxiv.org/pdf/2203.16175",
+        "https://thedecisionlab.com/insights/consumer-insights/streak-creep-the-perils-of-too-much-gamification",
+        "https://teyro.app/blog/duolingo-streak-burnout",
+        "https://arxiv.org/pdf/2607.25096",
+        "https://research.duolingo.com/papers/yancey.kdd20.pdf"
+      ]
+    },
+    {
+      "title": "Personalisation and placement: target the right difficulty with a short adaptive test",
+      "detail": "Duolingo's Birdbrain predicts the chance of a correct answer per exercise and builds 'Goldilocks' sessions; personalisation improves noticeably after about 100 exercises. Adaptive placement uses item response theory with Bayesian ability estimates. The Duolingo English Test aligns its item types to CEFR levels. LLM-based features can estimate a new question's difficulty from about 500 test sessions (BERT-LLTM), so a small app can bootstrap an adaptive placement test with LLM-generated items and CEFR can-do statements.",
+      "sources": [
+        "https://blog.duolingo.com/learning-how-to-help-you-learn-introducing-birdbrain",
+        "https://github.com/duolingo/halflife-regression",
+        "https://duolingo-papers.s3.amazonaws.com/other/det-assessment-ecosystem-mpr.pdf",
+        "https://venturebeat.com/technology/duolingos-english-test-ai-serve-and-score-questions",
+        "https://lacuna.tiptreesystems.com/work/jump-starting-item-parameters-for-adaptive-language-tests/wrk_e6dab4948c4725b7e8e02b3f1371f984",
+        "https://arxiv.org/pdf/2410.21033"
+      ]
+    },
+    {
+      "title": "Micro-lessons: 2-7 minute units, about 10-15 minutes a day",
+      "detail": "Industry and training sources put effective micro-lessons at 2-7 minutes (up to 10), with short daily practice of 10-15 minutes beating long irregular sessions. The evidence is weaker than for spacing or recall practice. It does support a 'daily 5-minute session' default with optional extensions.",
+      "sources": [
+        "https://www.sciencedirect.com/science/article/pii/S2405844024174440",
+        "https://edumo.io/blog/bite-sized-language-learning-research",
+        "https://www.aworld.org/blog/employee-education/how-long-should-a-microlearning-module-last-the-answer-isn-t-always-5-minutes/"
+      ]
+    },
+    {
+      "title": "Script learning: letters color-coded by class, tone-rule logic and mnemonics are the standard pattern",
+      "detail": "Thai script apps color-code the 44 consonants by class (low, middle, high), teach consonants, vowels, tone rules and exceptions step by step, and add writing practice (Write It! Thai). Hangul and kana courses rely on image mnemonics (90 Day Korean, Tofugu) and promise reading within hours. Thai tones follow from rules (consonant class + open or closed syllable + vowel length + tone mark), so the app can calculate and explain the tone of any word it translates. Few competitors connect script learning to the user's own saved phrases.",
+      "sources": [
+        "https://ling-app.com/blog/best-app-to-learn-thai-alphabet/",
+        "https://play.google.com/store/apps/details?id=com.kinjo.thai_reading&hl=en",
+        "https://apps.apple.com/us/app/write-it-thai/id1400944449",
+        "https://www.90daykorean.com/how-to-learn-the-korean-alphabet/",
+        "https://www.tofugu.com/japanese/hiragana-mnemonics-chart/",
+        "https://preply.com/en/blog/best-apps-to-learn-thai/"
+      ]
+    },
+    {
+      "title": "'Learn from real life': save sentences you meet, point the camera, tap words in scripts without spaces",
+      "detail": "Sentence mining (Migaku, Language Reactor, LingQ) turns sentences from real content into context cards and is popular with intermediate learners. Google Lens made point-your-camera translation normal, and studies explore Lens for vocabulary growth. Intl.Segmenter (Baseline in all browsers) splits Thai, Japanese and Chinese text into words, so tap-to-translate needs no server call. The app's translate, camera and 'What is this?' flows can feed the deck directly, which is its natural advantage over pure course apps.",
+      "sources": [
+        "https://migaku.com/blog/language-fun/sentence-mining-guide-learn-vocabulary-faster",
+        "https://funfluen.com/learn/compare/language-reactor-vs-migaku/",
+        "https://www.researchgate.net/publication/386255741_Expanding_English_vocabulary_using_Google_Lens_Insights_from_a_real-time_translation",
+        "https://web.dev/blog/intl-segmenter",
+        "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter"
+      ]
+    },
+    {
+      "title": "Teacher and classroom tools: assignments, per-word mastery, CEFR-level AI materials, live quiz games",
+      "detail": "Quizlet assignments let teachers assign study modes and see a summary per activity and per student (time, % correct, missed terms), plus class-wide % mastery per term. Duolingo for Schools (free) tracks XP, lessons, time and accuracy and offers AI-adapted assignments. Twee is built for language teachers: 40+ tools generate dialogues, readings, gap-fills and listening tasks tuned to CEFR A1-C2, exportable or shared as auto-graded links (500k+ teachers). MagicSchool covers general worksheets. A Kahoot meta-analysis (JCAL 2025) and vocabulary studies support live multiplayer quiz games for engagement. Busuu's community corrections (native speakers correct your written or spoken submissions, often within hours) show a feedback loop run by people rather than AI.",
+      "sources": [
+        "https://help.quizlet.com/hc/en-us/articles/39836814088845-Using-Assignments",
+        "https://quizlet.com/features/teacher-class-progress",
+        "https://schools.duolingo.com/",
+        "https://duolingoschools.zendesk.com/hc/en-us/articles/7708551934477-New-ways-to-view-student-performance",
+        "https://twee.com/",
+        "https://www.magicschool.ai/tools/worksheet-generator",
+        "https://onlinelibrary.wiley.com/doi/10.1111/jcal.13084",
+        "https://blog.busuu.com/community-corrections/"
+      ]
+    },
+    {
+      "title": "Course marketplace: quality control decides success; tutor marketplaces show what commission creators accept",
+      "detail": "Memrise stopped supporting community courses in its app in March 2024, citing hugely varied quality and poor fit with its own content. A teacher marketplace therefore needs AI and human review, ratings, and templates that make good structure the default. italki now takes about 21% on single lessons (up from 15%; about 30% on group lessons). Preply starts higher and falls to an 18% floor after 400+ hours and keeps the full trial lesson fee. That gives a 15-30% revenue-share band that teachers already accept.",
+      "sources": [
+        "https://memrise.zendesk.com/hc/en-us/articles/20218164673681-Why-can-I-no-longer-get-to-my-community-courses-in-the-app",
+        "https://eurolinguiste.com/memrise-is-doing-away-with-user-generated-content-now-what/",
+        "https://pensight.com/post/italki-commission-teachers",
+        "https://pensight.com/post/how-much-does-preply-actually-cost-tutors-2026-commission-breakdown",
+        "https://supatutor.in/italki-commission-increase-explained/"
+      ]
+    },
+    {
+      "title": "AI-generated teaching content needs a verification layer",
+      "detail": "L2-Bench (2026) evaluates LLMs on 12 teaching competencies validated by 200+ experts. The best model (Claude Opus 4.7) scored 85.5% overall, and performance drops on harder tasks. Duolingo moved 'AI-first' and produced 148 courses in about a year, which drew public backlash over replacing contractors. For a paid product, every generated card, story or lesson should pass automatic checks: back-translation, a second model reviewing the first, script, romanization and tone consistency, and native-speaker spot checks. User error reports should feed the fixes.",
+      "sources": [
+        "https://arxiv.org/pdf/2607.08842",
+        "https://techcrunch.com/2025/04/30/duolingo-launches-148-courses-created-with-ai-after-sharing-plans-to-replace-contractors-with-ai",
+        "https://arxiv.org/html/2603.18873v1"
+      ]
+    },
+    {
+      "title": "Market gap: Southeast Asian and tonal languages for travellers and expats are underserved",
+      "detail": "Duolingo's April 2025 expansion let Thai speakers learn 7 languages. The coverage I found did not show a Thai course for English speakers; verify before using this in positioning. Specialist Thai apps (Ling, StudyThai, Thai Reading) are mostly course or alphabet apps, not translate-and-learn hybrids. The owner's existing strengths (fast Thai translation, streaming TTS, voice and camera input, travel phrase packs) point to a position like 'the translator that teaches you, built for tonal languages'. Launch with Thai, Vietnamese and Mandarin, then add the big European and East Asian languages.",
+      "sources": [
+        "https://investors.duolingo.com/news-releases/news-release-details/duolingo-launches-148-new-language-courses",
+        "https://multilingual.com/duolingo-launches-148-new-language-courses-with-ai/",
+        "https://preply.com/en/blog/best-apps-to-learn-thai/"
+      ]
+    }
+  ],
+  "feature_ideas": [
+    {
+      "name": "Universal language engine (any language pair)",
+      "description": "Replace the Thai-only fields (thaiText, ThaiLearning, 'Show Thai') with a language-neutral model: Card {id, deckId, sourceLang, targetLang, text, translation, romanization, romanizationSystem, syllables[{text, tone, romanization}], lemma, pos, register, examples[], audioRef, imageRef, tags, fsrsState, history[]}. Each language gets a profile (JSON): script, word-segmentation strategy (spaces vs. Intl.Segmenter), tone system (none/Thai5/Mandarin4+neutral/Viet6/Cantonese6), default romanization (Paiboon for Thai, pinyin with tone marks for Mandarin, Revised Romanization for Korean, Hepburn for Japanese), TTS voice list and style, STT locale, pronunciation-scoring locale (Azure th-TH/zh-CN/vi-VN...) and politeness rules (Thai khrap/kha by speaker gender, Japanese keigo). The LLM enriches any new card into this schema in one structured JSON call, validated by a schema check. Migrate existing Thai cards automatically.",
+      "why_it_matters": "Required for the owner's multi-language goal, and it turns each new language into configuration plus a content pack rather than new code. It is also what lets the app sell as a platform (and to teachers of any language) instead of a single Thai tool.",
+      "effort": "L"
+    },
+    {
+      "name": "FSRS-6 memory engine with automatic grading",
+      "description": "Swap the INTERVALS ladder for ts-fsrs (runs in browser and Node). Grades come from behaviour instead of self-rating where possible: correct and fast = Good/Easy, correct but slow or hinted = Hard, wrong = Again. Self-rating stays for pure flashcards. Add a 'target retention' slider (80-95%), a 7-day review forecast, 'words at risk this week', and a per-user parameter-fitting job that runs server-side once there are enough reviews. Store the full review log (timestamp, grade, exercise type, latency) so parameters can be refit later.",
+      "why_it_matters": "About 20-30% fewer reviews for the same retention (benchmark simulations), fewer 'I'm drowning in reviews' dropouts, and a credible 'science-backed' claim for the landing page. The review log also powers analytics, teacher dashboards and personalisation.",
+      "effort": "M"
+    },
+    {
+      "name": "Translate-to-Learn loop (auto-enriched saving)",
+      "description": "Every translation (text, voice, photo) gets a one-tap 'Learn this'. Gemini returns a structured enrichment: the phrase broken into words (Intl.Segmenter for Thai/JP/ZH, confirmed by the LLM), dictionary forms, tone-marked romanization, a register note (e.g. 'add khrap/kha'), 2 level-appropriate example sentences, a common-mistake note, and a situation tag (Food, Taxi...). Audio is generated once with Gemini TTS at normal and slow pace ('speaking slowly' style prompt) and cached by hash(text+voice+style) in IndexedDB or cloud storage, never in localStorage. Smart prompts: 'You've translated this 3 times - save it?' and 'Saved from Bangkok, 14:20' as context. Duplicates merge instead of multiplying.",
+      "why_it_matters": "This is the app's unique advantage over course-only apps: real-life needs become study material with no effort. Words you needed in real life are the most motivating and best remembered. It also creates a daily reason to open the app (translate) that feeds retention (review).",
+      "effort": "M"
+    },
+    {
+      "name": "Exercise ladder (from recognising to producing, per card)",
+      "description": "Each card moves through exercise types chosen by its memory state: (1) listen and pick meaning, (2) see the script and pick meaning, (3) hear it and tap the matching script (dictation-lite), (4) fill the gap in an example sentence, (5) native language to target, typed or spoken, (6) 'use it': make your own sentence, graded by the LLM with prompts to self-correct. Tile-based answers for beginners (no Thai keyboard needed); typed or spoken for advanced users. Instant feedback with the correct audio every time. Mix topics only across different decks.",
+      "why_it_matters": "Research shows production (form recall) decays fastest and that feedback roughly doubles the value of recall practice. Varied exercise types also make review feel like a game instead of a flashcard grind, the 'super interactive' feel the owner wants.",
+      "effort": "M"
+    },
+    {
+      "name": "Speak-to-answer reviews with tone-aware checking",
+      "description": "Any review can be answered by voice. The recording goes to Gemini transcription (or Azure STT for th-TH/zh-CN/vi-VN), is normalized, and is compared to the target with fuzzy matching. For tonal languages, the pitch contour of each syllable is also checked (see Tone Mirror), so 'right word, wrong tone' becomes its own feedback state ('You said khǎo (white/rice?) - try falling tone: khâo'). Hands-free mode uses Silero voice detection (vad-web) to auto-stop recording and auto-advance, turning a review session into a spoken drill you can do while walking.",
+      "why_it_matters": "Speaking is what learners most want and what flashcard apps rarely train. Grading by voice lets FSRS schedule from real production, and hands-free mode fits into commute time, which adds daily use.",
+      "effort": "M"
+    },
+    {
+      "name": "Tone Mirror (live pitch visualizer)",
+      "description": "A real-time pitch line of the learner's voice drawn over the native reference line, syllable by syllable. Pitch extraction runs in an AudioWorklet with pYIN/YIN (@audio/pitch or pitchfinder), converted to semitones relative to the speaker's own range so men, women and children compare fairly. The reference comes from cached Gemini TTS audio or native recordings. Contours are time-aligned and scored per syllable (shape match plus direction of the pitch at key points). Each tone gets a consistent colour across the app (Thai mid/low/falling/high/rising; Mandarin 1-4 plus neutral; Vietnamese 6). A 'slow-mo' mode stretches the reference to 0.6x. Tone labels appear in romanization everywhere, so reading and speaking reinforce each other.",
+      "why_it_matters": "Research shows real-time self-overlay pitch feedback beats traditional feedback for tone, and improves confidence. It is the most visually 'wow' feature for demos and the landing page, and a real advantage in Thai and Vietnamese, where mainstream apps are weak.",
+      "effort": "L"
+    },
+    {
+      "name": "Tone Ear Trainer (hear tones before saying them)",
+      "description": "Short adaptive listening drills: 'Which tone?' (5 buttons), 'Same or different?', and pairs of words that differ only in tone (Thai: khâo/khǎo/khàao; mai with its 5 tones; Mandarin mā/má/mǎ/mà; Vietnamese ma/má/mà/mả/mã/mạ). Audio comes from several different TTS voices and speeds to generalise across speakers. Difficulty adapts to about 80% accuracy. Confusion-matrix stats ('you hear falling as high 40% of the time') feed targeted drills and the learner dashboard. Word sets are drawn from the user's own deck whenever possible.",
+      "why_it_matters": "Perception training measurably improves tone discrimination for English speakers learning Thai. Hearing tones is a prerequisite for producing them, and these 30-second drills are ideal micro-sessions.",
+      "effort": "M"
+    },
+    {
+      "name": "Situation Simulator (AI voice role-play scenes)",
+      "description": "Voice role-play over the Gemini Live API: the browser connects over WebSocket using an ephemeral token minted by a Vercel function (1 minute to start, 30 minutes of messages; audio sessions capped at 15 minutes). Scenes: Bangkok taxi driver who 'forgets' the meter, market vendor you must bargain with, pharmacist, landlord, partner's parents at dinner. Each scene has goal cards ('get the price under 200 baht', 'ask for no ice, less sweet') that tick off live, a hint button (shows the phrase you need from your deck), a native-language rescue button, and adjustable pace and level. The system prompt pins the target language (native-audio models choose output language themselves, so enforce it and detect drift from the transcript). It also limits vocabulary to about 95% known words plus the scene's target phrases and makes the character prompt self-correction instead of silently rephrasing. Afterwards: full transcript with tap-to-translate, 3 prioritized fixes, a pronunciation highlight reel, and 'add these 5 phrases to my deck'.",
+      "why_it_matters": "This is the headline paid feature in 2026 (Duolingo Max, Speak, Praktika). Studies show it lowers speaking anxiety and raises willingness to communicate. Linking it to the user's own deck and real travel situations makes it more personal than competitors' generic scenes.",
+      "effort": "L"
+    },
+    {
+      "name": "Can-do missions (CEFR-aligned quests)",
+      "description": "Organize the curriculum around CEFR 'can-do' goals instead of units: 'I can order street food with dietary needs' (A1), 'I can handle a taxi overcharge' (A2), 'I can describe symptoms to a pharmacist' (A2). Each mission bundles a phrase deck, a 3-minute graded story, a tone drill, a Situation Simulator scene and an optional real-world check-in ('Did you try it for real? Tell the AI how it went'). The existing packs (Survival, Food, Transport, Hotel, Health) map directly onto A1 missions. Missions are generated per language from one language-neutral template set, then checked by the content QA pipeline.",
+      "why_it_matters": "Goal-oriented progress feels meaningful to adult learners and travellers, gives a clear 'level-up' story for paying users, and lets teachers assign missions. CEFR alignment makes the product credible to schools.",
+      "effort": "M"
+    },
+    {
+      "name": "Graded Story Studio (stories and podcasts at your level)",
+      "description": "The LLM writes a short story or dialogue at the learner's CEFR level using roughly 95-98% words already in their deck plus 3-5 due or new target words, with a personal touch (their city, interests, trip dates). Gemini TTS narrates it with two voices for dialogue and a slow/normal toggle. Words are highlighted as audio plays (karaoke-style). Tap any word (Intl.Segmenter) for a gloss, tone-marked romanization and audio, and add it to the deck. Ends with 3 comprehension checks and one spoken question. A DuoRadio-style 'listen only' mode plays episodes in the background via the Media Session API.",
+      "why_it_matters": "Comprehensible input is the most engaging way to get many hours of exposure, and repeating deck words in context strengthens memory beyond flashcards. Personalised stories are cheap to generate, practically unlimited, and a strong retention and premium lever.",
+      "effort": "L"
+    },
+    {
+      "name": "Pocket Drive (hands-free audio lessons, Pimsleur-style)",
+      "description": "Generates a 10-minute audio episode from the user's due and new cards. A native-language prompt ('How do you say: the bill, please?'), a pause for the learner to answer aloud, the target answer, then a re-prompt at growing intervals within the episode. Built with TTS in several voices, cached, and played with Media Session controls (lock screen, car Bluetooth). Optional voice-detection check that the learner actually spoke. Downloadable for offline use through the service worker.",
+      "why_it_matters": "The 'challenge then answer' drill format with growing intervals is proven. It opens up commuting and driving time, when competitors' screen-based apps aren't used, and it drives daily habit.",
+      "effort": "M"
+    },
+    {
+      "name": "Shadowing Studio",
+      "description": "Sentence-by-sentence shadowing using the existing streaming TTS: the sentence plays, the learner speaks along or right after, with speed stepped from 0.7x to 1.0x as scores improve. Shows waveform and pitch line for both, lets the learner play native then self, and scores accuracy and fluency with Azure pronunciation assessment (th-TH, zh-CN, vi-VN and 30 more locales) plus the Tone Mirror contour score. Sources: the user's saved phrases, story lines, or any text pasted in. 'Streak of 10 clean shadows' mini-goal.",
+      "why_it_matters": "A systematic review shows shadowing improves intelligibility, fluency and prosody. It is highly interactive and satisfying, and cheap to build on the existing audio pipeline.",
+      "effort": "M"
+    },
+    {
+      "name": "Script Academy (Thai alphabet, Hangul, kana, pinyin)",
+      "description": "Interactive script courses per language profile. Thai: 44 consonants coloured by class, vowel forms around the consonant, and a 'tone calculator' that explains any word's tone step by step (class + open/closed syllable + vowel length + tone mark). It works on any word the user translated, so script study links to their own vocabulary. Also: tracing on a canvas with stroke checking, and image mnemonics generated per letter with consistent art style, cached. Hangul in an hour and hiragana/katakana use the same engine. Graduation: 'read real signs' using the camera on menus and street signs.",
+      "why_it_matters": "Reading the script is a major barrier and a big confidence win for Thai, Korean and Japanese learners. The tone calculator links script to tones, which competitors teach separately. It is also a free top-of-funnel feature that pulls in new users.",
+      "effort": "L"
+    },
+    {
+      "name": "Camera Quests (point, learn, collect)",
+      "description": "Extend the existing 'What is this?' button. Gemini vision labels objects in a photo; tap each label to hear it, see tone-marked romanization and save it as a card with the photo (picture plus word). Quests: 'Find 5 things in your kitchen', 'Scan a menu and order 2 dishes in the simulator', 'Collect 10 street-sign words this week'. Menu mode: per-dish translation, pronunciation, allergy warnings, and a 'practise ordering this' button that launches a Situation Simulator scene with those dishes.",
+      "why_it_matters": "Turns the camera from a utility into play and connects the real world to the deck. Personal photos also help memory. Travellers use it on the ground, which drives word of mouth.",
+      "effort": "M"
+    },
+    {
+      "name": "Conversation Mode with a learning recap",
+      "description": "A face-to-face interpreter screen (split screen, each half facing one person) using Gemini Live Translation or the existing voice pipeline. After the conversation, a recap shows the phrases you needed, with one tap to add them to the deck and a 'practise this conversation again with the AI' button that rebuilds it as a Situation Simulator scene.",
+      "why_it_matters": "Covers the core translator use case well (needed to compete with Google Translate) and turns every real conversation into material for the learning loop. It also sells both halves of the product at once.",
+      "effort": "M"
+    },
+    {
+      "name": "Explain-it tutor button",
+      "description": "On any translation, card, story line or mistake: 'Why?' opens a short, level-appropriate explanation (word order, particles, politeness, classifiers, cultural notes, 3 alternative phrasings from casual to formal). Grounded with the card's enrichment data and the language profile, returned as structured output, with a 'this seems wrong' report button that feeds the QA pipeline.",
+      "why_it_matters": "Users like Speak's and Duolingo's in-drill AI tutor. It is cheap (one LLM call, cacheable per card) and turns confusion into learning at the moment of need.",
+      "effort": "S"
+    },
+    {
+      "name": "Mistake Notebook and weak-spot drills",
+      "description": "Every error from reviews, tone drills, shadowing and role-plays is logged with its type (tone, vowel length, word order, missing politeness particle, vocabulary). A nightly job asks the LLM to group errors into patterns ('you drop khrap/kha in requests', 'rising vs. falling confusion', 'classifier missing after numbers'). It then generates a 3-minute targeted drill and shows a 'your top 3 weak spots' card on the home screen.",
+      "why_it_matters": "Personal feedback on patterns is what human tutors give and apps usually don't. It raises perceived intelligence and value (good for conversion) and focuses effort where it pays off most.",
+      "effort": "M"
+    },
+    {
+      "name": "Adaptive placement and level tracking",
+      "description": "A 5-8 minute adaptive onboarding test per language covering listening (TTS items), reading (script or romanization), vocabulary and one short speaking task. Start with a simple Elo-style ability estimate; move to IRT once item statistics exist. Items are LLM-generated per CEFR level, then refined by response data (about 500 sessions is enough for reasonable difficulty estimates). Output: a starting CEFR band, pre-marked known words (skip 'hello' for returning learners), and a monthly re-check that shows progress A1 → A2 as a shareable card.",
+      "why_it_matters": "Stops beginners being overwhelmed and returning learners being bored, the two biggest early-churn causes. The shareable level-up card is organic marketing, and a measurable level is what schools and paying adults want.",
+      "effort": "L"
+    },
+    {
+      "name": "Daily 5 (auto-composed micro-session)",
+      "description": "One big 'Start' button builds a 3-7 minute session: due reviews (FSRS), 3 new items from the current mission, 1 tone or ear drill, 1 speaking moment (shadow or mini role-play), aiming for about 80-85% expected success. Adjusts to the time the user chooses (2/5/10/20 minutes). Ends with a satisfying summary: words strengthened, tones improved, predicted retention up.",
+      "why_it_matters": "Removes decision fatigue, the main friction in a multi-feature app, and matches micro-learning evidence (2-7 minute units, short daily practice). It is the habit anchor for streaks and notifications.",
+      "effort": "M"
+    },
+    {
+      "name": "Forgiving gamification that rewards real effort",
+      "description": "XP only for effortful, verified actions (successful recalls weighted by difficulty, speaking seconds, completed missions), never for tapping through. Streak with streak freezes (earned, not just bought), 'weekend mode', and a streak repair after one missed day. Weekly quests instead of competitive leagues by default; optional opt-in leagues grouped by effort. Friend streaks and co-op Friend Quests. Milestone badges tied to real skill ('Ordered food with 90% tone accuracy'). Streak-anxiety guardrails: never guilt-trip copy, easy 'pause'. Notifications rotate templates with penalties for repeats (Duolingo's published algorithm), with a hard daily cap.",
+      "why_it_matters": "Streak freezes and social streaks measurably reduce churn. Effort-based XP avoids the farming and anxiety problems researchers documented in Duolingo leagues, which protects learning outcomes and the brand's credibility.",
+      "effort": "M"
+    },
+    {
+      "name": "Friends: async voice challenges and shared decks",
+      "description": "Send a friend a 'say this' challenge. They record it, the app scores tone and pronunciation, you can reply with a voice note. Shared decks with live sync (e.g. a couple learning Thai together; a travel group before a trip). Co-op weekly goal ('together review 300 cards'). Invite links carry a deck, which is a natural growth loop.",
+      "why_it_matters": "Social connection is a strong retention force (over a third of Duolingo's daily users have a Friend Streak) and invites are free acquisition. Voice challenges keep the social layer about learning, not just competition.",
+      "effort": "L"
+    },
+    {
+      "name": "Teacher Studio: classes, assignments and dashboards",
+      "description": "Teachers create classes with a join code or link. They assign decks, missions, stories, role-play scenes and tone drills with due dates. Dashboard: completion, time, % correct, per-word class mastery (like Quizlet), per-student tone confusion matrix and pronunciation weak spots, role-play transcripts with the AI's feedback, and a 'who needs help' list. CSV/PDF export and a parent or student progress share link. Student accounts need minimal personal data, with under-16 and school privacy settings (COPPA/GDPR-K) considered from day one.",
+      "why_it_matters": "Opens a second revenue line (teacher and school seats, tutors with private students) and a distribution channel: each teacher brings 10-100 learners. Tone and pronunciation analytics are something Quizlet and Duolingo for Schools don't give language teachers.",
+      "effort": "XL"
+    },
+    {
+      "name": "AI Lesson Builder for teachers",
+      "description": "A teacher enters a topic, pastes a text, or photographs a textbook page. The builder generates a CEFR-levelled lesson: vocabulary deck with audio and romanization, a two-voice dialogue with TTS audio, a graded reading, gap-fill and listening exercises, a role-play scene, and a printable worksheet (PDF). Everything is editable before assigning. Every item passes the content QA pipeline and carries a 'teacher-verified' badge once reviewed. Works for any language profile, so a Spanish or English teacher can use it, not just Thai.",
+      "why_it_matters": "Twee's 500k+ teachers show strong demand for CEFR-tuned AI materials. Combined with assignments and tracking, it saves teachers hours per week, which justifies a subscription, and every lesson becomes content for the marketplace.",
+      "effort": "L"
+    },
+    {
+      "name": "Live Party Quiz (Kahoot-style multiplayer)",
+      "description": "A host screen (teacher or friend) shows a room code. Players join on their phones. Rounds use the deck: listen-and-pick (TTS audio on the host screen), tone-ID speed round, script race, and a 'say it' round scored by phone microphone. Real-time sync over WebSockets or a realtime database channel. The podium at the end shows the class's weakest words and auto-creates a review assignment.",
+      "why_it_matters": "Live quiz games are proven classroom engagement tools, highly shareable, and demo well. They also work for friends and language meetups, spreading the app socially.",
+      "effort": "L"
+    },
+    {
+      "name": "Creator marketplace with quality checks",
+      "description": "Teachers publish courses (decks + stories + missions + scenes) in any language. Free or paid, with a 15-25% platform share (below italki's roughly 21% single-lesson rate for marketplace goodwill). Requirements: automated QA (back-translation, second-model review, audio present, CEFR tag consistent), a native-speaker verification badge, ratings, refund window, and templates that build good lesson structure in. Buyers get courses inside their FSRS deck and role-play scenes. Optionally, teachers can later offer paid live sessions.",
+      "why_it_matters": "Makes the app a platform, covers long-tail languages and niches (medical Thai, Isan dialect, business Vietnamese) without in-house content cost, and creates a creator-driven growth loop. Memrise's closure of community courses shows quality control is the key design constraint.",
+      "effort": "XL"
+    },
+    {
+      "name": "Content QA and evaluation pipeline",
+      "description": "Every AI-generated artifact (card enrichment, romanization, tone labels, stories, lessons, feedback) passes: JSON schema validation; back-translation agreement; a second-model review for correctness and level fit; rule checks per language (Thai tone calculated from spelling vs. the LLM's tone label; pinyin tone-number vs. tone-mark consistency; politeness particle vs. user gender setting); and sampled native-speaker review via an internal dashboard. Maintain a regression 'golden set' per language in test/ (node:test) that runs in CI whenever prompts or models change, with thresholds.",
+      "why_it_matters": "Even the best LLM scores about 85% on L2-Bench and weakens on harder tasks, and a paid learning app loses trust fast when it teaches mistakes. Reliability is the owner's explicit goal and a selling point ('verified content').",
+      "effort": "M"
+    },
+    {
+      "name": "Learner dashboard and memory map",
+      "description": "A visual home screen: CEFR level bar per skill (listen/read/speak/tones), a heatmap of topics by mastery, predicted retention curve (from FSRS), tone accuracy radar per tone, words learned from real life vs. from courses, speaking minutes this week, and 'words you'll forget this week - rescue them' (a 2-minute session). Weekly recap card to share.",
+      "why_it_matters": "Visible progress is core to motivation (the competence need in self-determination theory) and to paid-plan value. It also makes the FSRS, tone and error data the app collects tangible to the user.",
+      "effort": "M"
+    },
+    {
+      "name": "Politeness and register personalisation",
+      "description": "Onboarding asks how the learner wants to be addressed and which polite forms they use (Thai khrap vs. kha, Japanese casual vs. polite, Korean speech levels, Vietnamese pronoun pairs based on relationship and age). All cards, stories and role-plays render in the user's forms (fixing the current combined 'ครับ/ค่ะ' strings), with an 'also show other forms' toggle and role-play characters who react realistically to register.",
+      "why_it_matters": "Small effort, big perceived quality: it makes content feel written for you and avoids teaching socially awkward speech, a common complaint about generic apps in Asian languages.",
+      "effort": "S"
+    },
+    {
+      "name": "Offline-first PWA and reliable audio",
+      "description": "Move cards and review logs to IndexedDB with background sync to a server database, and audio to Cache Storage or cloud storage keyed by content hash. Pre-generate audio for packs at build time instead of on demand. Offline review, Pocket Drive and Script Academy through the service worker, with an 'available offline' badge per deck. Graceful fallbacks: cached audio, then Gemini TTS streaming, then browser speechSynthesis (already present) with a quality warning.",
+      "why_it_matters": "Travellers are often offline or on bad networks. The current localStorage audio design will fail as decks grow. Reliability is a stated goal, and pre-generated audio cuts TTS cost and latency sharply.",
+      "effort": "M"
+    }
+  ],
+  "recommendations": [
+    "Build the foundation before new features: (1) a language-neutral Card/Deck/LanguageProfile schema that replaces thaiText and ThaiLearning; (2) ts-fsrs replacing the INTERVALS ladder, with a full review log; (3) IndexedDB plus content-hash audio cache instead of base64 in localStorage; (4) accounts and sync (any hosted Postgres with auth). Keep the scheduler and grading logic as pure modules with node:test coverage, like the existing test/learning.test.cjs, so Codex can build it against clear acceptance tests.",
+    "Make one loop feel magical first: translate (text/voice/camera), then one tap to save an enriched card with tone-marked audio, then a Daily 5 review with speaking, then a Situation Simulator scene using those phrases, then mined phrases back to the deck. Ship this for Thai end to end before adding languages.",
+    "Make tones the product's signature: Tone Mirror, Tone Ear Trainer, Paiboon or pinyin romanization with tone marks, and a Thai tone calculator. Position as 'the translator that teaches you, built for tonal languages'. Launch with Thai, Vietnamese and Mandarin, then Japanese and Korean, then Spanish, French and German. Only launch a language once TTS, STT and pronunciation scoring are all verified for it (Azure pronunciation assessment covers th-TH, zh-CN, vi-VN; SpeechSuper adds per-character Mandarin tone scores).",
+    "Use the Gemini Live API through a Vercel endpoint that issues ephemeral tokens, never a raw API key in the browser. Enforce the target language in the system prompt and detect drift from the transcript (native-audio models choose output language themselves). Handle the 15-minute audio-session cap with resumption. Re-check the exact Live and TTS model IDs and per-language support against the docs at build time, including whether Thai is supported by the cheaper Lite TTS model.",
+    "Put a content QA pipeline and per-language golden test set in place before generating content at scale: schema validation, back-translation, second-model review, rule-based tone and romanization checks, and native spot checks. Show 'verified' badges, and let users report errors in one tap.",
+    "Gamify around effort: XP for verified recalls and speaking time, streaks with earned freezes and repair, weekly and co-op quests, opt-in leagues only. Cap notifications and rotate templates. Avoid hearts and energy systems that block learning, and avoid guilt copy.",
+    "Stage the business: Phase 1, a consumer app with a paid tier (Situation Simulator, Tone Mirror, unlimited stories, offline packs). Phase 2, Teacher Studio plus the AI Lesson Builder as a teacher and tutor subscription. Phase 3, a creator marketplace (15-25% share) with strict QA. Design accounts and data models in Phase 1 with classes and roles in mind so Phase 2 needs no rewrite.",
+    "Control AI cost from day one: pre-generate and cache all pack and card audio by hash, cache explanations per card, use Flash or Lite models for enrichment and QA, meter Live API minutes per plan, and log cost per active user.",
+    "Instrument learning and engagement metrics: D1/D7/D30 retention, Daily 5 completion, reviews per day, predicted retention (FSRS), speaking minutes, tone accuracy over time, cards saved from real life per week, role-play goal completion. A/B test gamification changes against learning metrics as well as DAU.",
+    "Handle voice data and minors carefully: explicit consent for recording, short retention windows for raw audio (keep only scores and pitch lines by default), and under-16 and school privacy settings before selling Teacher Studio to schools."
+  ]
+}

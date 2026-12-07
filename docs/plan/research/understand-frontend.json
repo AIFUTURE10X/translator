@@ -1,0 +1,217 @@
+{
+  "summary": "The translator frontend is a single-file vanilla PWA. public/index.html (1,288 lines) holds about 185 lines of CSS, 120 lines of markup and about 950 lines of inline JS in one IIFE. Alongside it sit a well-engineered NDJSON streaming TTS player (public/streaming-audio.js), a minimal network-first service worker, and an SVG-only manifest. Text, voice, photo OCR, \"What is this?\", streamed Gemini TTS with speed and voice choice, phonetics, copy and Save-to-Learn all work on the happy path. The audio request lifecycle is carefully guarded and tested (12/12 frontend tests pass when run with node --test directly). However, the product is still a Thai-hardwired prototype: saving, favorites and the browser-speech fallback only work for Thai. There is no translation history, conversation mode, or saved language pair. Checked in a browser: a non-JSON server error reaches the user as a raw JSON parse error; Arabic output renders left-to-right; the Save buttons are silently disabled for non-Thai pairs; replaying audio hides the Stop button. From reading the code: voice and photo still block on full TTS generation; photos upload uncompressed (over Vercel's 4.5 MB limit); iOS mic and autoplay have pitfalls; and caching base64 WAV in localStorage will overflow the quota and silently lose learning progress. Accessibility, PWA install/offline and code structure are below what a sellable product needs, so a componentized rebuild is warranted. Keep the streaming player and the API contract ideas. Learning-only parts of index.html (for the other agent): CSS lines 110-163, markup 266-322, JS 742-1033, plus learning.js. The shared seams are the Save-to-Learn buttons (254-257, 759-786) and the speech pipeline (requestSpeechAudio, which is also used by playLearningCard at 993-1026).",
+  "features": [
+    {
+      "name": "Text translation",
+      "description": "Textarea plus Translate button POSTs /api/translate/text with tts:false (index.html:487-508). The result goes into #outputText via textContent. A full-screen overlay spinner blocks the whole UI during the request (187-191, 1229-1234). There is no keyboard shortcut, character limit, client-side cache or request timeout, and the result text is the same 15px size as the input (88-90).",
+      "quality": "rough"
+    },
+    {
+      "name": "Language pickers and swap",
+      "description": "There are 17 languages, hardcoded twice: FALLBACK_LANGUAGES at index.html:339-358 and lib/translate.ts:8-27. On load the list is fetched from /api/translate/languages. The pair resets to Auto-detect to Thai on every load and is never persisted (431-432). Swap silently does nothing when the source is auto (439) and doesn't swap the text. The detected language (data.detectedLang) is never shown. Changing a language does not re-translate. There is no search or recent-languages list.",
+      "quality": "rough"
+    },
+    {
+      "name": "Voice input (Record)",
+      "description": "A tap toggle using MediaRecorder with a hardcoded 'audio/webm;codecs=opus' (521). The recording is sent to /api/translate/voice with tts=true (553), so the text waits for full TTS generation. Every failure (unsupported codec, no mic, insecure context) shows the same 'Microphone access denied' alert (534). There is no timer, level meter, maximum duration, hold-to-talk or conversation mode.",
+      "quality": "rough"
+    },
+    {
+      "name": "Photo OCR translate",
+      "description": "A hidden file input with capture=environment (325) uploads the raw full-resolution image ArrayBuffer to /api/translate/image with tts=true (577-605). There is no downscaling or compression, no image preview or crop, and the user can't pick a screenshot or gallery image because capture forces the camera. OCR text is dumped into the source textarea.",
+      "quality": "rough"
+    },
+    {
+      "name": "'What is this?' identify",
+      "description": "Nearly identical copy of the photo flow with mode=describe (607-641). The server describes the image (in English) and then translates it using the user's selected sourceLang, which is wrong when the source isn't English or auto.",
+      "quality": "rough"
+    },
+    {
+      "name": "Streaming TTS playback",
+      "description": "StreamingAudio.Player (streaming-audio.js) reads NDJSON PCM chunks and schedules AudioBufferSources, so playback starts before generation finishes. It enforces size caps, handles abort and stop, and builds a cached WAV for replay (151-165). The AudioContext is unlocked during the gesture (index.html:1087-1096). A request-identity guard (translationAudioRequest) prevents stale updates. The lifecycle is well tested.",
+      "quality": "solid"
+    },
+    {
+      "name": "Playback speed",
+      "description": "A 0.5x to 1.5x select that persists to localStorage (1142-1149). It applies live to both HTMLAudio and the stream (setRate). On the streamed first play, WebAudio playbackRate shifts pitch (streaming-audio.js:98), while replay through HTMLAudio preserves pitch (index.html:1162). That inconsistency is noticeable at 0.5x, which is exactly the speed learners use.",
+      "quality": "rough"
+    },
+    {
+      "name": "Voice gender",
+      "description": "Two Gemini voices, Kore labelled Female and Puck labelled Male (250-251), persisted. Changing the voice clears cached audio and re-plays if auto-play is on (1040-1046). The browser-speech fallback fakes gender with pitch and hardcodes th-TH (1181-1183).",
+      "quality": "rough"
+    },
+    {
+      "name": "Phonetics",
+      "description": "The server returns romanization only for non-Latin target languages (lib/translate.ts:59). It is shown as 'Phonetically: ...' in accent italic (677-682). There is no phonetic for the source text, no toggle, and no per-word breakdown or tone marks.",
+      "quality": "solid"
+    },
+    {
+      "name": "Copy",
+      "description": "Calls navigator.clipboard.writeText with no rejection handler and no fallback (645-653). In insecure contexts it throws or rejects silently.",
+      "quality": "rough"
+    },
+    {
+      "name": "Save to Learn / Save Favorite",
+      "description": "Creates a learning card only when Thai is the source or target (learning.js:224-232). For any other pair both buttons are disabled with no explanation (index.html:698-699, confirmed in a browser with en to ar). The explanatory message at line 771 can never be shown because the button is disabled. Saved cards embed the base64 WAV in localStorage.",
+      "quality": "rough"
+    },
+    {
+      "name": "Auto-play TTS toggle",
+      "description": "A div with role=switch (261), persisted. It works for text translation because the AudioContext is primed in the click gesture (1231). After voice or photo results, playback runs outside a user gesture, so iOS is likely to block it, and the Stop button can then stay visible (1161-1167).",
+      "quality": "rough"
+    },
+    {
+      "name": "Translation history and general favorites",
+      "description": "Not present. The only persistence is the Thai learning deck. There is no history list, no favorites for other pairs, no offline phrasebook, and no share button.",
+      "quality": "broken"
+    },
+    {
+      "name": "PWA install and offline",
+      "description": "The manifest has SVG-only icons (manifest.json:10-11) and an inconsistent name. The service worker is network-first for every non-/api request, with no precache (sw.js:13-22). Confirmed in a browser: the cache is empty after the first visit, so offline only works from the second visit onward, and there is no offline UI.",
+      "quality": "rough"
+    },
+    {
+      "name": "Mode tabs (Translate / Learn) with due badge",
+      "description": "Two buttons toggling .view sections, with a due-count badge (211-214, 728-740). Functional, but no tablist semantics.",
+      "quality": "solid"
+    }
+  ],
+  "strengths": [
+    "public/streaming-audio.js is production-grade in design: UMD so it runs in Node tests; guarded NDJSON parsing; sample-rate and size caps (24 MB); abort via AbortSignal; stop is idempotent; it refuses to cache partial audio; live rate changes reschedule the remaining samples; and it emits a complete WAV for zero-cost replay.",
+    "The speech request lifecycle avoids stale-state races. Request-object identity checks (index.html:1068, 1074, 1078), aborting upstream on Clear or voice change, and a separate controller so speech never blocks text. The recent fix a333c22 removed TTS from the text path.",
+    "AudioContext is unlocked synchronously inside the user gesture before any network await (prepareSpeechContext, 1087-1096, called from showLoading and requestSpeechAudio).",
+    "All model and user text is rendered with textContent or createElement, so LLM output can't inject markup.",
+    "Zero dependencies and a tiny payload (about 50 KB HTML). Loads fast on mobile.",
+    "The tests execute the real page script in a vm with a fake DOM (test/helpers/translator-ui.cjs) and cover the tricky streaming, abort, replay and cache behaviour. 12/12 pass.",
+    "Voice, speed and auto-play preferences persist across sessions.",
+    "Coherent dark visual language with a single accent colour, a mobile-first single column with a 640px max width, and a reasonable card and panel system to evolve into design tokens."
+  ],
+  "problems": [
+    {
+      "title": "Non-JSON error responses surface as raw parse errors",
+      "detail": "apiFetch calls res.json() without checking res.ok or content-type. Any HTML or text error (Vercel 413 body-too-large, 502/504 timeouts, a dev server 404) shows the user \"Error: Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON\" (confirmed in a browser). Server error strings are also shown verbatim, for example 'Transcription failed (401): {raw Groq JSON}' or 'GOOGLE_AI_API_KEY not configured', which leaks internals. There is no client timeout or retry, and errors render as plain text inside the translation box (709) with no error styling or retry action.",
+      "severity": "high",
+      "location": "public/index.html:1263-1280, 707-726"
+    },
+    {
+      "title": "Voice and photo translations still block on full (non-streamed) TTS generation",
+      "detail": "sendVoice, the photo handler and the identify handler all send tts=\"true\". The API then calls synthesizeMultilingual before responding (api/translate/voice.ts:49-52, image.ts:52-55). Every voice or photo result is therefore delayed by several seconds, which is the same bug commit a333c22 fixed for text only. It also spends TTS cost even when auto-play is off. These flows should use tts:false plus the streaming Play path.",
+      "severity": "high",
+      "location": "public/index.html:553, 587, 622"
+    },
+    {
+      "title": "Photos are uploaded at full resolution with no compression",
+      "detail": "The raw file ArrayBuffer is POSTed as-is. Modern phone camera photos are commonly 3-12 MB, and Vercel serverless functions reject request bodies over 4.5 MB (the 10mb bodyParser config does not raise that platform limit). The resulting non-JSON 413 then hits the parse-error bug above. The image should be downscaled client-side (for example to about 1600px long edge, JPEG q0.8, via createImageBitmap/canvas) before upload. HEIC input also relies on the browser's own conversion.",
+      "severity": "high",
+      "location": "public/index.html:583-595, 618-631"
+    },
+    {
+      "title": "Mic recording hardcodes WebM/Opus, gives a misleading error and leaks the mic stream",
+      "detail": "`new MediaRecorder(stream, { mimeType: \"audio/webm;codecs=opus\" })` throws NotSupportedError on browsers without WebM/Opus recording (historically iOS Safari, which records audio/mp4). The catch shows 'Microphone access denied' even though permission was granted. The already-open getUserMedia stream is never stopped, so the mic indicator stays on. The fix is to feature-detect with MediaRecorder.isTypeSupported, fall back to audio/mp4, send the real mime type (the Blob is always labelled audio/webm at 526), stop the tracks in catch, and distinguish NotAllowedError, NotFoundError and insecure context.",
+      "severity": "high",
+      "location": "public/index.html:518-535"
+    },
+    {
+      "title": "Base64 WAV cached in localStorage will exceed quota and silently lose learning progress",
+      "detail": "Every played or saved card stores its WAV as base64 inside the thai_learning_cards_v1 JSON (learning.js:240, 296, 398). At 24 kHz 16-bit mono that is about 64 KB of base64 per second. The 8 packs hold 121 cards, so realistic use passes the roughly 5 MB localStorage quota. saveLearningCards() (751-753) has no try/catch. In saveTranslationCard the QuotaExceededError is uncaught: memory and disk diverge and review progress is lost on reload. In playLearningCard the throw lands in the catch, which then plays the robotic browser voice right after the Gemini audio (double playback) and never caches the audio. Audio should move to IndexedDB or Cache Storage as Blobs. The unguarded localStorage reads at 363, 1038 and 1143 also throw in some private modes.",
+      "severity": "high",
+      "location": "public/index.html:751-753, 777, 1012-1014; public/learning.js:240,296,398"
+    },
+    {
+      "title": "Save, favorites and fallback speech are hardwired to Thai",
+      "detail": "createCardFromTranslation returns null unless Thai is the source or target. For every other pair, Save to Learn and Save Favorite are simply disabled with no explanation (confirmed with en to ar in a browser; the message at 771 is unreachable). Hardwired pieces: the card model (thaiText/meaningText), the storage key, the default target 'th' (432), playBrowserSpeech's lang 'th-TH' (1181), the header 'Thai Learning' (208) and the manifest name. This is the main blocker to the owner's multi-language goal.",
+      "severity": "high",
+      "location": "public/index.html:698-699, 767-786, 1181, 432; public/learning.js:213-232"
+    },
+    {
+      "title": "Accessibility failures: unlabeled controls, blocked zoom, low contrast",
+      "detail": "The viewport sets maximum-scale=1, user-scalable=no (line 5), which blocks pinch-zoom (WCAG 1.4.4). All four selects have no label or aria-label (218, 220, 242, 249; confirmed). The auto-play switch has no accessible name, because label[for] points at a div, which isn't labelable (261-262; confirmed). Results have no aria-live region (237). The loading overlay has no text, role=status or focus management (328). The tabs lack role=tablist and aria-selected (211-214). The swap button is icon-only with a title only (219). White on #FF6B00 is 2.86:1, which fails AA on the primary button and active tab (47, 103). The #555 placeholder and empty-state text on #1a1a1a is 2.33:1 (87, 91). There are no :focus-visible styles and the textarea has outline:none (85). Emoji icons are read aloud.",
+      "severity": "high",
+      "location": "public/index.html:5, 47, 85-91, 103, 211-262, 328"
+    },
+    {
+      "title": "Replaying audio hides the Stop button while audio plays",
+      "detail": "playAudio pauses the previous Audio object. That element's 'pause' listener fires asynchronously after the new clip has set Stop visible, so it hides Stop for the new clip. Confirmed in a browser: Stop was visible after the first Play and hidden after tapping Play again, while audio was still playing.",
+      "severity": "medium",
+      "location": "public/index.html:1151-1168"
+    },
+    {
+      "title": "TTS failures are invisible on mobile, and blocked autoplay leaves the UI stuck",
+      "detail": "When speech generation or streaming fails, playTranslationAudio only sets playBtn.title (1075). Tooltips never appear on touch devices, so the user just sees Play reappear. playAudio's audio.play().catch only logs a console warning (1165). After voice or photo results (no user gesture, and a suspended context in the MediaRecorder onstop path), iOS is likely to block playback, and Stop stays visible forever because no ended or pause event fires.",
+      "severity": "medium",
+      "location": "public/index.html:1073-1076, 1161-1167, 523-528"
+    },
+    {
+      "title": "No RTL or language attributes on translated or source text",
+      "detail": "#outputText, #phoneticText and #sourceText have no dir=\"auto\" and no lang, and the html element is lang=en. Confirmed: an Arabic result renders LTR with the parenthetical misplaced. The missing lang also breaks screen-reader pronunciation and CJK glyph selection (zh vs ja). There are no per-script font stacks (only system-ui), so Thai and Devanagari rendering varies by OS.",
+      "severity": "medium",
+      "location": "public/index.html:2, 225, 237-238"
+    },
+    {
+      "title": "Service worker: no precache, caches error responses, no update flow",
+      "detail": "Install only calls skipWaiting, with no precache, so the first visit is never cached (confirmed: cache keys were empty after the first load). Offline works only after a second visit, and offline translate just shows 'Failed to fetch'. Fetch caches any response, including 404 and 500, over a good copy (no res.ok check) and doesn't filter non-GET. caches.match can resolve undefined, and respondWith(undefined) becomes a network error. Network-first makes start-up slow on flaky travel networks. The version string is bumped by hand ('translator-v5'). skipWaiting plus clients.claim can mix old HTML with new JS, and there is no 'update available' prompt.",
+      "severity": "medium",
+      "location": "public/sw.js:1-22"
+    },
+    {
+      "title": "Manifest, icons and branding are not install- or store-ready",
+      "detail": "Icons are SVG only, with a live <text> 'T' in system-ui that renders differently per OS. apple-touch-icon is SVG, which iOS ignores, so iOS falls back to a screenshot icon. 'any maskable' is combined in one entry. There is no id, screenshots, shortcuts, categories or lang. The branding is inconsistent: 'AI Crew Pilot' with an 'A' logo, a 'T' icon, 'Thai Learning' titles, and a 'translator' cache name. The black-translucent status bar is set without viewport-fit=cover or safe-area-inset padding, so the header is likely to sit under the iOS status bar in standalone mode.",
+      "severity": "medium",
+      "location": "public/manifest.json:1-14; public/index.html:6-13, 204-209; public/icon-*.svg"
+    },
+    {
+      "title": "Blocking full-screen spinner and cluttered mobile controls",
+      "detail": "Every request shows a modal overlay with only a spinner and a Stop button (187-191), with no stage text such as 'Transcribing... Translating...', and it blocks editing. At 375px the five source actions wrap into three rows and the seven output controls into two (checked in a browser at 375x812). The primary result is not visually emphasized. alert() and confirm() are used for errors (534, 1021, 985).",
+      "severity": "medium",
+      "location": "public/index.html:95-107, 187-191, 226-256, 1229-1243"
+    },
+    {
+      "title": "Streaming playback changes pitch at non-1x speeds and has no jitter buffer",
+      "detail": "source.playbackRate on AudioBufferSourceNode resamples, so 0.5x sounds deep and slurred on first play, while replay through HTMLAudio preserves pitch. Each chunk is scheduled at max(currentTime+0.03, nextAt) with no pre-buffer, so slow networks produce audible gaps between chunks.",
+      "severity": "medium",
+      "location": "public/streaming-audio.js:95-110; public/index.html:1162"
+    },
+    {
+      "title": "Monolithic file with sprawling mutable state and duplicated audio teardown",
+      "detail": "One IIFE holds about 16 module-level lets (360-375). It has five overlapping audio handles: currentAudio, currentSpeech, currentStreamAudio, currentSpeechController and translationAudioRequest. The 'stop everything' logic is copy-pasted in four places (1099-1106, 1152-1160, 1174-1178, 1208-1223). The UI-reset logic is duplicated in showResult, showError and Clear (672-721, 1246-1261). About 300 lines of learning UI are interleaved with translator code (742-1033). voiceSelect and speedSelect are declared late (1037, 1142) but used by earlier functions, which works only because every call is deferred. There are inline styles on the selects (242, 249). The dev-only file-mode API base is baked into production code (335-336, 1271-1272).",
+      "severity": "medium",
+      "location": "public/index.html:333-1281"
+    },
+    {
+      "title": "Test harness is tightly coupled to the monolith and covers only audio",
+      "detail": "translator-ui.cjs builds fake elements by regex-scraping id= attributes and runs 'the last inline <script>' through vm (170, 196). Any move to modules or components breaks every UI test. Nothing tests voice, photo, error rendering, language selection, RTL, the service worker or offline, accessibility, or a real browser or WebKit.",
+      "severity": "medium",
+      "location": "test/helpers/translator-ui.cjs:168-199"
+    },
+    {
+      "title": "No accounts, quotas or cost controls in the client",
+      "detail": "The API is open. PIN auth was removed in d2b76ae, and every translate, OCR or TTS call costs Gemini or Groq money. The frontend has no concept of user, plan, usage limit or paywall, and identical translations are never cached client-side. This has to be designed in before selling.",
+      "severity": "medium",
+      "location": "public/index.html:1263-1280"
+    },
+    {
+      "title": "Camera-only capture and duplicated photo handlers",
+      "detail": "capture=\"environment\" on both inputs forces the camera on mobile, so users can't translate an existing screenshot or gallery photo. The photo and identify handlers are near-identical, about 30 lines each.",
+      "severity": "low",
+      "location": "public/index.html:325-326, 572-641"
+    },
+    {
+      "title": "Clipboard and language rendering edge cases",
+      "detail": "The clipboard promise has no catch and no fallback (648). Language options are built with an innerHTML template from API data (423-429); the risk is low but the pattern is poor. The swap button lacks type=button. loadLanguages's apiFetch overwrites the global currentAbort (1266), which the Stop button reuses.",
+      "severity": "low",
+      "location": "public/index.html:219, 423-429, 645-653, 1266"
+    }
+  ],
+  "reusable": [
+    "public/streaming-audio.js Player class. Keep it as a module and add a small pre-buffer and an optional pitch-preserving slow mode. Keep test/streaming-audio.test.cjs and test/helpers/audio-context.cjs as its unit tests.",
+    "The NDJSON streaming TTS protocol: one {audioBase64, sampleRate} per line, then {done:true} or {error}, requested with stream:true. Also the WAV-from-PCM replay cache idea.",
+    "The request-identity pattern for async audio (compare the request object before mutating UI), formalized into a single AudioController state machine: idle, loading, streaming, playing, error.",
+    "prepareSpeechContext: unlocking and resuming the AudioContext synchronously inside the user gesture before any await.",
+    "The API envelope {ok, data, error} and result fields (originalText, translatedText, phonetic, detectedLang, audioBase64) as the start of a typed client contract.",
+    "UX behaviours worth keeping: Clear aborts in-flight speech; changing voice regenerates without re-translating; voice, speed and auto-play preferences persist; OCR or transcript text fills the editable source box.",
+    "Visual starting tokens: the #FF6B00 accent (darken it, or use dark text on it, for AA contrast), the dark palette, 12px radius and the card/panel rhythm.",
+    "The 17-language list, to be moved into one shared language registry used by both client and server."
+  ],
+  "rebuild_notes": "Preserve: streamed TTS that starts before generation completes, instant replay from cached audio, abort and stop semantics (Clear, voice change and new playback cancel upstream), live speed changes, persisted preferences, OCR or transcript text landing in an editable source box, and the fast, dependency-light feel.\n\nFix or rethink:\n1) Architecture. Use Vite + TypeScript with a light component framework (Preact, Svelte or React). Split into LanguageBar, Composer (text/mic/camera), ResultCard, AudioController (single state machine replacing the five handles and four duplicated teardown blocks), History/Favorites and Learn, plus a typed api client and a store. Drop the inline-script vm test harness in favour of component tests and Playwright E2E on mobile Chromium and WebKit, with axe checks.\n2) Multi-language. Build one shared language registry (BCP-47 code, native name, script, dir, font stack, phonetic scheme, TTS voices, browser-speech locale) served by the API and bundled as a fallback. Generalize the card and history model from thaiText/meaningText to {sourceLang, targetLang, sourceText, targetText, phonetic} so any pair can be saved, and migrate existing thai_learning_cards_v1 data. Set dir=\"auto\" and lang on all text. Allow a UI locale separate from the learning language so the app can teach English to Thai speakers, etc.\n3) Networking. Check res.ok and content-type, add timeouts and retry, map errors to friendly copy (never show raw server strings), and render errors inline with a Retry action. Voice and photo should use tts:false plus streamed Play like text does.\n4) Media. MediaRecorder.isTypeSupported with an audio/mp4 fallback; send the real mime type; stop tracks on every failure path; add a recording timer, level meter, max duration and hold-to-talk. Build a two-person conversation mode (split screen, auto language flip), which is a key selling feature. Downscale images client-side under about 1.5 MB, offer both camera and gallery, show a preview/crop, and later add an overlay of translated text on the photo.\n5) Audio. Visible error states, not title tooltips. Fix the Stop visibility bug. Avoid the pitch shift at slow speeds (for example decode the full clip into HTMLAudio with preservesPitch, or time-stretch). Add a 200-300 ms jitter buffer. Store audio as Blobs in IndexedDB or Cache Storage, never base64 in localStorage, with quota handling.\n6) UX. Non-blocking inline loading with stage text instead of the modal overlay. A large, emphasized result card. A detected-language chip. Swap that uses detectedLang and swaps the text. Persisted language pair and recents with search. Translation history and favorites for any pair, Web Share, source-text TTS, Enter or Ctrl+Enter to translate, toasts instead of alert/confirm, light and dark themes, haptics and micro-interactions.\n7) Accessibility. Label every control, give the switch a name, use tablist semantics, add aria-live for results and status, add focus-visible rings, meet 4.5:1 contrast (white on #FF6B00 is 2.86:1), allow zoom, add safe-area insets, respect prefers-reduced-motion.\n8) PWA. Precache a hashed app shell at build time (Workbox or hand-rolled), use stale-while-revalidate for the shell, never cache error responses, show an offline page and an offline saved-phrasebook mode, and an 'update available' prompt. Ship PNG icons (192, 512, maskable, 180 apple-touch), screenshots, id, shortcuts, one consistent product name and icon, and a manifest ready for a TWA or app-store wrapper.\n9) Commercial readiness. Accounts, usage metering and quotas, a paywall and plan hooks in the UI, client-side translation caching to cut API cost, error reporting (e.g. Sentry) and privacy-respecting analytics. Remove the file-mode 127.0.0.1:8787 API base from production builds.\nNote for the learning agent: learning-only code in index.html is CSS 110-163, markup 266-322 and JS 742-1033, plus learning.js. The shared seams to redesign together are the Save-to-Learn/Favorite actions and the shared speech pipeline."
+}
